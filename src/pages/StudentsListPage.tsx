@@ -66,15 +66,14 @@ export function StudentsListPage() {
       setData(listRes)
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        logoutAdmin()
-        navigate('/login', { replace: true })
+        // Logout e redirecionamento são feitos pelo SessionWatcher
         return
       }
       setError(err instanceof Error ? err.message : 'Erro ao carregar lista de alunos.')
     } finally {
       setLoading(false)
     }
-  }, [debouncedSearch, statusFilter, onlyHealthAlerts, page, navigate])
+  }, [debouncedSearch, statusFilter, onlyHealthAlerts, page])
 
   useEffect(() => {
     loadData()

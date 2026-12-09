@@ -25,7 +25,6 @@ import {
 } from 'lucide-react'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { ApiError } from '../services/api'
-import { logoutAdmin } from '../services/authService'
 import {
   deleteStudent,
   fetchStudentDetail,
@@ -185,15 +184,14 @@ export function StudentDetailPage() {
       syncForms(detail)
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        logoutAdmin()
-        navigate('/login', { replace: true })
+        // Logout e redirecionamento são feitos pelo SessionWatcher
         return
       }
       setError(err instanceof Error ? err.message : 'Erro ao carregar ficha do aluno.')
     } finally {
       setLoading(false)
     }
-  }, [id, navigate, syncForms])
+  }, [id, syncForms])
 
   useEffect(() => {
     loadDetail()

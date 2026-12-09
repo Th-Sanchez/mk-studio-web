@@ -8,11 +8,14 @@ import { loginAdmin } from '../services/authService'
 export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const redirectTo = (location.state as { from?: string } | null)?.from || '/alunos'
+  const locationState = location.state as { from?: string; sessionExpired?: boolean } | null
+  const redirectTo = locationState?.from || '/alunos'
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(
+    locationState?.sessionExpired ? 'Sua sessão expirou. Entre novamente para continuar.' : null,
+  )
   const [submitting, setSubmitting] = useState(false)
   const [slowWakeUp, setSlowWakeUp] = useState(false)
 
