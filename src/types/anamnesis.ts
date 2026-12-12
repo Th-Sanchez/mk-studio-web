@@ -241,6 +241,35 @@ export interface UpdateAssessmentPayload extends PhysicalAssessmentInput {
   professionalNotes: string | null
 }
 
+export interface AnamnesisHistoryItem {
+  id: string
+  primaryGoal: PrimaryGoal
+  primaryGoalOther: string | null
+  secondaryGoal: string | null
+  focusBodyArea: string | null
+  weeklyAvailability: string
+  intendedWeeklyFrequency: number
+  physicalAssessment: PhysicalAssessmentInput & {
+    professionalNotes: string | null
+  }
+  hasHealthAlerts: boolean
+  healthAlertsCount: number
+  healthAlerts: string[]
+  termsVersion: string
+  signedAt: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateReassessmentPayload extends UpdateAssessmentPayload {
+  primaryGoal?: PrimaryGoal
+  primaryGoalOther?: string | null
+  secondaryGoal?: string | null
+  focusBodyArea?: string | null
+  weeklyAvailability?: string | null
+  intendedWeeklyFrequency?: number | null
+}
+
 export const GENDER_LABELS: Record<Gender, string> = {
   FEMALE: 'Feminino',
   MALE: 'Masculino',

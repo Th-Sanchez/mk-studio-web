@@ -1,5 +1,7 @@
 import type { Page, Route } from '@playwright/test'
 import type {
+  AnamnesisHistoryItem,
+  CreateReassessmentPayload,
   PublicRegistrationPayload,
   StudentDetail,
   StudentListItem,
@@ -50,6 +52,7 @@ export async function installMockApi(
   options?: { forceAdminUnauthorized?: boolean },
 ): Promise<void> {
   const students = new Map<string, StudentDetail>()
+  const anamnesisHistoryByStudent = new Map<string, AnamnesisHistoryItem[]>()
   let nextSeq = 1
 
   await page.route('https://viacep.com.br/ws/*/json/', (route) =>
@@ -139,6 +142,26 @@ export async function installMockApi(
       }
 
       students.set(studentId, detail)
+      const latest = detail.latestAnamnesis!
+      anamnesisHistoryByStudent.set(studentId, [
+        {
+          id: latest.id,
+          primaryGoal: latest.primaryGoal,
+          primaryGoalOther: latest.primaryGoalOther,
+          secondaryGoal: latest.secondaryGoal,
+          focusBodyArea: latest.focusBodyArea,
+          weeklyAvailability: latest.weeklyAvailability,
+          intendedWeeklyFrequency: latest.intendedWeeklyFrequency,
+          physicalAssessment: latest.physicalAssessment,
+          hasHealthAlerts: latest.hasHealthAlerts,
+          healthAlertsCount: latest.healthAlertsCount,
+          healthAlerts: latest.healthAlerts,
+          termsVersion: latest.consent.termsVersion,
+          signedAt: latest.consent.signedAt,
+          createdAt: latest.createdAt,
+          updatedAt: latest.updatedAt,
+        },
+      ])
       return jsonResponse(route, 201, {
         studentId,
         anamnesisId,
@@ -261,7 +284,86 @@ export async function installMockApi(
           },
         }
         students.set(student.id, updated)
+        const history = anamnesisHistoryByStudent.get(student.id) ?? []
+        anamnesisHistoryByStudent.set(
+          student.id,
+          history.map((item) =>
+            item.id === assessmentMatch[2]
+              ? {
+                  ...item,
+                  physicalAssessment: { ...body },
+                  updatedAt: updated.updatedAt,
+                }
+              : item,
+          ),
+        )
         return jsonResponse(route, 200, updated)
+      }
+
+      const anamnesisCollectionMatch = /^\/admin\/students\/([^/]+)\/anamnesis$/.exec(path)
+      if (anamnesisCollectionMatch) {
+        const student = students.get(anamnesisCollectionMatch[1])
+        if (!student || !student.latestAnamnesis) {
+          return jsonResponse(route, 404, { status: 404, message: 'Aluno não encontrado.' })
+        }
+        if (method === 'GET') {
+          return jsonResponse(route, 200, anamnesisHistoryByStudent.get(student.id) ?? [])
+        }
+        if (method === 'POST') {
+          const body = request.postDataJSON() as CreateReassessmentPayload
+          const now = new Date().toISOString()
+          const prev = student.latestAnamnesis
+          const newId = `20000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`
+          const nextGoal = body.primaryGoal ?? prev.primaryGoal
+          const nextAnamnesis: NonNullable<StudentDetail['latestAnamnesis']> = {
+            ...prev,
+            id: newId,
+            primaryGoal: nextGoal,
+            primaryGoalOther:
+              nextGoal === 'OTHER' ? (body.primaryGoalOther ?? prev.primaryGoalOther) : null,
+            secondaryGoal: body.secondaryGoal ?? prev.secondaryGoal,
+            focusBodyArea: body.focusBodyArea ?? prev.focusBodyArea,
+            weeklyAvailability: body.weeklyAvailability ?? prev.weeklyAvailability,
+            intendedWeeklyFrequency: body.intendedWeeklyFrequency ?? prev.intendedWeeklyFrequency,
+            physicalAssessment: {
+              weightKg: body.weightKg,
+              heightCm: body.heightCm,
+              bodyFatPercentage: body.bodyFatPercentage,
+              muscleMassKg: body.muscleMassKg,
+              bloodPressure: body.bloodPressure,
+              restingHeartRate: body.restingHeartRate,
+              professionalNotes: body.professionalNotes,
+            },
+            createdAt: now,
+            updatedAt: now,
+          }
+          const updated: StudentDetail = {
+            ...student,
+            updatedAt: now,
+            latestAnamnesis: nextAnamnesis,
+          }
+          students.set(student.id, updated)
+          const historyItem: AnamnesisHistoryItem = {
+            id: nextAnamnesis.id,
+            primaryGoal: nextAnamnesis.primaryGoal,
+            primaryGoalOther: nextAnamnesis.primaryGoalOther,
+            secondaryGoal: nextAnamnesis.secondaryGoal,
+            focusBodyArea: nextAnamnesis.focusBodyArea,
+            weeklyAvailability: nextAnamnesis.weeklyAvailability,
+            intendedWeeklyFrequency: nextAnamnesis.intendedWeeklyFrequency,
+            physicalAssessment: nextAnamnesis.physicalAssessment,
+            hasHealthAlerts: nextAnamnesis.hasHealthAlerts,
+            healthAlertsCount: nextAnamnesis.healthAlertsCount,
+            healthAlerts: nextAnamnesis.healthAlerts,
+            termsVersion: nextAnamnesis.consent.termsVersion,
+            signedAt: nextAnamnesis.consent.signedAt,
+            createdAt: now,
+            updatedAt: now,
+          }
+          const existingHistory = anamnesisHistoryByStudent.get(student.id) ?? []
+          anamnesisHistoryByStudent.set(student.id, [historyItem, ...existingHistory])
+          return jsonResponse(route, 201, updated)
+        }
       }
 
       const statusMatch = /^\/admin\/students\/([^/]+)\/status$/.exec(path)
@@ -298,6 +400,7 @@ export async function installMockApi(
         }
         if (method === 'DELETE') {
           students.delete(student.id)
+          anamnesisHistoryByStudent.delete(student.id)
           return route.fulfill({ status: 204 })
         }
       }

@@ -3,8 +3,37 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as studentService from '../services/studentService'
-import { createDefaultRegistrationPayload, type StudentDetail } from '../types/anamnesis'
+import {
+  createDefaultRegistrationPayload,
+  type AnamnesisHistoryItem,
+  type StudentDetail,
+} from '../types/anamnesis'
 import { StudentDetailPage } from './StudentDetailPage'
+
+function makeHistoryItem(
+  detail: StudentDetail,
+  overrides: Partial<AnamnesisHistoryItem> = {},
+): AnamnesisHistoryItem {
+  const latest = detail.latestAnamnesis!
+  return {
+    id: latest.id,
+    primaryGoal: latest.primaryGoal,
+    primaryGoalOther: latest.primaryGoalOther,
+    secondaryGoal: latest.secondaryGoal,
+    focusBodyArea: latest.focusBodyArea,
+    weeklyAvailability: latest.weeklyAvailability,
+    intendedWeeklyFrequency: latest.intendedWeeklyFrequency,
+    physicalAssessment: latest.physicalAssessment,
+    hasHealthAlerts: latest.hasHealthAlerts,
+    healthAlertsCount: latest.healthAlertsCount,
+    healthAlerts: latest.healthAlerts,
+    termsVersion: latest.consent.termsVersion,
+    signedAt: latest.consent.signedAt,
+    createdAt: latest.createdAt,
+    updatedAt: latest.updatedAt,
+    ...overrides,
+  }
+}
 
 function makeStudentDetail(): StudentDetail {
   const defaults = createDefaultRegistrationPayload()
@@ -101,6 +130,9 @@ describe('StudentDetailPage', () => {
   it('carrega detalhes, exibe alertas de saúde e alterna pelas 5 abas', async () => {
     const detail = makeStudentDetail()
     vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
+    vi.spyOn(studentService, 'fetchStudentAnamnesisHistory').mockResolvedValue([
+      makeHistoryItem(detail),
+    ])
 
     const user = userEvent.setup()
     renderDetail(detail.id)
@@ -129,6 +161,9 @@ describe('StudentDetailPage', () => {
   it('salva avaliação física, altera status e edita dados cadastrais', async () => {
     const detail = makeStudentDetail()
     vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
+    const historySpy = vi
+      .spyOn(studentService, 'fetchStudentAnamnesisHistory')
+      .mockResolvedValue([makeHistoryItem(detail)])
 
     const updatedAssessment: StudentDetail = {
       ...detail,
@@ -143,6 +178,9 @@ describe('StudentDetailPage', () => {
     const assessSpy = vi
       .spyOn(studentService, 'updateStudentAssessment')
       .mockResolvedValue(updatedAssessment)
+    historySpy.mockResolvedValueOnce([makeHistoryItem(detail)]).mockResolvedValueOnce([
+      makeHistoryItem(updatedAssessment),
+    ])
 
     const statusSpy = vi
       .spyOn(studentService, 'updateStudentStatus')
@@ -196,6 +234,9 @@ describe('StudentDetailPage', () => {
   it('exporta a ficha em PDF ao clicar no botão do cabeçalho', async () => {
     const detail = makeStudentDetail()
     vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
+    vi.spyOn(studentService, 'fetchStudentAnamnesisHistory').mockResolvedValue([
+      makeHistoryItem(detail),
+    ])
     const exportSpy = vi.spyOn(studentService, 'exportStudentPdf').mockResolvedValue({
       blob: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
       filename: 'anamnese-maria-silva-abc123.pdf',
@@ -229,6 +270,67 @@ describe('StudentDetailPage', () => {
       expect(anchorClickSpy).toHaveBeenCalledTimes(1)
       expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:mock-pdf')
       expect(screen.getByText('Ficha PDF exportada')).toBeInTheDocument()
+    })
+  })
+
+  it('exibe histórico de avaliações e registra nova reavaliação com delta', async () => {
+    const detail = makeStudentDetail()
+    const initialHistory = makeHistoryItem(detail)
+    vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
+
+    const reassessmentDetail: StudentDetail = {
+      ...detail,
+      latestAnamnesis: {
+        ...detail.latestAnamnesis!,
+        id: 'anamnesis-2',
+        physicalAssessment: {
+          ...detail.latestAnamnesis!.physicalAssessment,
+          weightKg: 62.8,
+          professionalNotes: 'Boa resposta no primeiro mês',
+        },
+        createdAt: '2026-12-12T12:00:00Z',
+        updatedAt: '2026-12-12T12:00:00Z',
+      },
+    }
+    const reassessmentHistory = makeHistoryItem(reassessmentDetail)
+
+    const historySpy = vi
+      .spyOn(studentService, 'fetchStudentAnamnesisHistory')
+      .mockResolvedValueOnce([initialHistory])
+      .mockResolvedValueOnce([reassessmentHistory, initialHistory])
+
+    const createSpy = vi
+      .spyOn(studentService, 'createStudentReassessment')
+      .mockResolvedValue(reassessmentDetail)
+
+    const user = userEvent.setup()
+    renderDetail(detail.id)
+
+    expect(await screen.findByText('Histórico de Reavaliações')).toBeInTheDocument()
+    expect(screen.getByText('1 registro')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /nova reavaliação/i }))
+
+    const newWeightInput = screen.getByLabelText(/novo peso \(kg\)/i)
+    await user.type(newWeightInput, '62.8')
+
+    const reassessmentNotes = screen.getByLabelText(/observações da reavaliação/i)
+    await user.type(reassessmentNotes, 'Boa resposta no primeiro mês')
+
+    await user.click(screen.getByRole('button', { name: /registrar reavaliação/i }))
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith(
+        detail.id,
+        expect.objectContaining({
+          weightKg: 62.8,
+          professionalNotes: 'Boa resposta no primeiro mês',
+        }),
+      )
+      expect(historySpy).toHaveBeenCalledTimes(2)
+      expect(screen.getByText('Reavaliação registrada com sucesso')).toBeInTheDocument()
+      expect(screen.getByText('2 registros')).toBeInTheDocument()
+      expect(screen.getByText('-1.7 kg')).toBeInTheDocument()
     })
   })
 })

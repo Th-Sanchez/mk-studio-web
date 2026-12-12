@@ -88,12 +88,20 @@ test.describe('Fluxo principal MK Studio', () => {
     await expect(page).toHaveURL(/\/alunos\//)
     await expect(page.getByRole('heading', { name: 'Maria Silva' })).toBeVisible()
 
-    // 4. Salva avaliação, altera status e exporta PDF
+    // 4. Salva avaliação, registra reavaliação no histórico, altera status e exporta PDF
     await page
       .getByLabel(/observações do profissional responsável/i)
       .fill('Foco em fortalecimento de core')
     await page.getByRole('button', { name: /salvar avaliação/i }).click()
     await expect(page.getByText('Avaliação salva com sucesso')).toBeVisible()
+
+    await page.getByRole('button', { name: /nova reavaliação/i }).click()
+    await page.getByLabel(/novo peso \(kg\)/i).fill('62.8')
+    await page.getByLabel(/observações da reavaliação/i).fill('Reavaliação 30 dias')
+    await page.getByRole('button', { name: /registrar reavaliação/i }).click()
+    await expect(page.getByText('Reavaliação registrada com sucesso')).toBeVisible()
+    await expect(page.getByText('2 registros')).toBeVisible()
+    await expect(page.getByText('-1.7 kg')).toBeVisible()
 
     await page.getByRole('button', { name: /^Ativo$/i }).click()
     await expect(page.getByText('Status alterado para Ativo')).toBeVisible()

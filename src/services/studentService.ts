@@ -1,5 +1,7 @@
 import { apiRequest, apiRequestBlob, type BlobResponse } from './api'
 import type {
+  AnamnesisHistoryItem,
+  CreateReassessmentPayload,
   PagedResponse,
   PublicRegistrationPayload,
   PublicRegistrationResponse,
@@ -56,6 +58,24 @@ export function fetchStudents(params: ListStudentsParams = {}): Promise<PagedRes
 
 export function fetchStudentDetail(id: string): Promise<StudentDetail> {
   return apiRequest<StudentDetail>(`/admin/students/${id}`, {}, true)
+}
+
+export function fetchStudentAnamnesisHistory(studentId: string): Promise<AnamnesisHistoryItem[]> {
+  return apiRequest<AnamnesisHistoryItem[]>(`/admin/students/${studentId}/anamnesis`, {}, true)
+}
+
+export function createStudentReassessment(
+  studentId: string,
+  payload: CreateReassessmentPayload,
+): Promise<StudentDetail> {
+  return apiRequest<StudentDetail>(
+    `/admin/students/${studentId}/anamnesis`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    true,
+  )
 }
 
 export function updateStudent(id: string, payload: UpdateStudentPayload): Promise<StudentDetail> {

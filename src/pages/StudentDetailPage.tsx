@@ -20,8 +20,10 @@ import {
 import { ThemeToggle } from '../components/ThemeToggle'
 import { ApiError } from '../services/api'
 import {
+  createStudentReassessment,
   deleteStudent,
   exportStudentPdf,
+  fetchStudentAnamnesisHistory,
   fetchStudentDetail,
   updateStudent,
   updateStudentAssessment,
@@ -31,6 +33,8 @@ import {
   GENDER_LABELS,
   PRIMARY_GOAL_LABELS,
   STATUS_LABELS,
+  type AnamnesisHistoryItem,
+  type CreateReassessmentPayload,
   type StudentDetail,
   type StudentStatus,
   type UpdateAssessmentPayload,
@@ -49,12 +53,14 @@ import { ConsentTab } from './student-detail/ConsentTab'
 import type { DetailTab } from './student-detail/constants'
 import { MedicalTab } from './student-detail/MedicalTab'
 import { PersonalTab } from './student-detail/PersonalTab'
+import { ReassessmentHistorySection } from './student-detail/ReassessmentHistorySection'
 
 export function StudentDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
 
   const [student, setStudent] = useState<StudentDetail | null>(null)
+  const [anamnesisHistory, setAnamnesisHistory] = useState<AnamnesisHistoryItem[]>([])
   const [activeTab, setActiveTab] = useState<DetailTab>('assessment')
   const [loadedId, setLoadedId] = useState<string | null>(null)
   const loading = Boolean(id) && loadedId !== id
@@ -71,6 +77,7 @@ export function StudentDetailPage() {
     professionalNotes: null,
   })
   const [savingAssessment, setSavingAssessment] = useState(false)
+  const [creatingReassessment, setCreatingReassessment] = useState(false)
 
   const [editingStudent, setEditingStudent] = useState(false)
   const [studentForm, setStudentForm] = useState<UpdateStudentPayload | null>(null)
@@ -114,10 +121,11 @@ export function StudentDetailPage() {
     if (!id) return
     let cancelled = false
 
-    fetchStudentDetail(id)
-      .then((detail) => {
+    Promise.all([fetchStudentDetail(id), fetchStudentAnamnesisHistory(id)])
+      .then(([detail, history]) => {
         if (cancelled) return
         setStudent(detail)
+        setAnamnesisHistory(history)
         syncForms(detail)
         setError(null)
       })
@@ -173,11 +181,35 @@ export function StudentDetailPage() {
       )
       setStudent(updated)
       syncForms(updated)
+      const history = await fetchStudentAnamnesisHistory(student.id)
+      setAnamnesisHistory(history)
       showToast('Avaliação salva com sucesso')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao salvar avaliação.')
     } finally {
       setSavingAssessment(false)
+    }
+  }
+
+  async function handleCreateReassessment(payload: CreateReassessmentPayload) {
+    if (!student) return
+    setCreatingReassessment(true)
+    setError(null)
+    try {
+      const updated = await createStudentReassessment(student.id, payload)
+      setStudent(updated)
+      syncForms(updated)
+      const history = await fetchStudentAnamnesisHistory(student.id)
+      setAnamnesisHistory(history)
+      showToast('Reavaliação registrada com sucesso')
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        return
+      }
+      setError(err instanceof Error ? err.message : 'Erro ao registrar reavaliação.')
+      throw err
+    } finally {
+      setCreatingReassessment(false)
     }
   }
 
@@ -516,13 +548,21 @@ export function StudentDetailPage() {
         </nav>
 
         {activeTab === 'assessment' && anamnesis && (
-          <AssessmentTab
-            anamnesis={anamnesis}
-            assessmentForm={assessmentForm}
-            onChange={setAssessmentForm}
-            onSubmit={handleSaveAssessment}
-            saving={savingAssessment}
-          />
+          <>
+            <AssessmentTab
+              anamnesis={anamnesis}
+              assessmentForm={assessmentForm}
+              onChange={setAssessmentForm}
+              onSubmit={handleSaveAssessment}
+              saving={savingAssessment}
+            />
+            <ReassessmentHistorySection
+              currentAnamnesis={anamnesis}
+              history={anamnesisHistory}
+              onCreateReassessment={handleCreateReassessment}
+              creating={creatingReassessment}
+            />
+          </>
         )}
 
         {activeTab === 'medical' && anamnesis && <MedicalTab anamnesis={anamnesis} />}
