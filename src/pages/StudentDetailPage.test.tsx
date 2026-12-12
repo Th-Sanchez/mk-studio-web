@@ -1,0 +1,195 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as studentService from '../services/studentService'
+import { createDefaultRegistrationPayload, type StudentDetail } from '../types/anamnesis'
+import { StudentDetailPage } from './StudentDetailPage'
+
+function makeStudentDetail(): StudentDetail {
+  const defaults = createDefaultRegistrationPayload()
+  return {
+    id: 'abc12345-0000-0000-0000-000000000001',
+    fullName: 'Maria Silva',
+    birthDate: '1995-05-10',
+    age: 31,
+    gender: 'FEMALE',
+    phone: '11987654321',
+    email: 'maria@exemplo.com',
+    address: {
+      zipCode: '12970000',
+      street: 'Rua Principal',
+      number: '100',
+      complement: null,
+      neighborhood: 'Centro',
+      city: 'Piracaia',
+      state: 'SP',
+    },
+    emergencyContact: {
+      fullName: 'João Silva',
+      relationship: 'Cônjuge',
+      phone: '1133334444',
+    },
+    status: 'NEW',
+    createdAt: '2026-12-01T12:00:00Z',
+    updatedAt: '2026-12-01T12:00:00Z',
+    latestAnamnesis: {
+      id: 'anamnesis-1',
+      medicalHistory: {
+        ...defaults.medicalHistory,
+        currentConditions: {
+          ...defaults.medicalHistory.currentConditions,
+          jointProblem: { answer: true, details: 'Joelho direito' },
+        },
+      },
+      physicalActivityHistory: {
+        ...defaults.physicalActivityHistory,
+        practicedWeightTraining: true,
+        weightTrainingDuration: '2 anos',
+        currentlyActive: true,
+        currentActivity: 'Musculação',
+        currentWeeklyFrequency: 3,
+      },
+      primaryGoal: 'MUSCLE_HYPERTROPHY',
+      primaryGoalOther: null,
+      secondaryGoal: 'Condicionamento',
+      focusBodyArea: 'Pernas',
+      weeklyAvailability: 'Manhãs',
+      intendedWeeklyFrequency: 4,
+      physicalAssessment: {
+        weightKg: 64.5,
+        heightCm: 168,
+        bodyFatPercentage: 22.5,
+        muscleMassKg: 28,
+        bloodPressure: '120/80',
+        restingHeartRate: 68,
+        professionalNotes: 'Atenção ao joelho direito',
+      },
+      hasHealthAlerts: true,
+      healthAlertsCount: 1,
+      healthAlerts: ['Problema articular: Joelho direito'],
+      consent: {
+        termsVersion: 'v1',
+        termsAccepted: true,
+        lgpdConsentAccepted: true,
+        signerName: 'Maria Silva',
+        signatureImage: 'data:image/png;base64,abc',
+        signedAt: '2026-12-01T12:00:00Z',
+      },
+      createdAt: '2026-12-01T12:00:00Z',
+      updatedAt: '2026-12-01T12:00:00Z',
+    },
+  }
+}
+
+function renderDetail(id = 'abc12345-0000-0000-0000-000000000001') {
+  return render(
+    <MemoryRouter initialEntries={[`/alunos/${id}`]}>
+      <Routes>
+        <Route path="/alunos/:id" element={<StudentDetailPage />} />
+        <Route path="/alunos" element={<div>Lista</div>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+describe('StudentDetailPage', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('carrega detalhes, exibe alertas de saúde e alterna pelas 5 abas', async () => {
+    const detail = makeStudentDetail()
+    vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
+
+    const user = userEvent.setup()
+    renderDetail(detail.id)
+
+    expect(await screen.findByText('Maria Silva')).toBeInTheDocument()
+    expect(screen.getByText('Problema articular: Joelho direito')).toBeInTheDocument()
+    expect(screen.getByText('6. Informações Físicas e Avaliação')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /histórico médico/i }))
+    expect(screen.getByText('Condições atuais')).toBeInTheDocument()
+    expect(screen.getByText('Detalhe: Joelho direito')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /atividade & objetivos/i }))
+    expect(screen.getByText('4. Histórico de atividade física')).toBeInTheDocument()
+    expect(screen.getByText('5. Objetivos e expectativas')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /cadastro & emergência/i }))
+    expect(screen.getByText('Dados Pessoais, Endereço e Emergência')).toBeInTheDocument()
+    expect(screen.getByText(/Piracaia\/SP/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /termo & assinatura/i }))
+    expect(screen.getByText('Termo de Responsabilidade, LGPD e Assinatura')).toBeInTheDocument()
+    expect(screen.getByAltText('Assinatura de Maria Silva')).toBeInTheDocument()
+  })
+
+  it('salva avaliação física, altera status e edita dados cadastrais', async () => {
+    const detail = makeStudentDetail()
+    vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
+
+    const updatedAssessment: StudentDetail = {
+      ...detail,
+      latestAnamnesis: {
+        ...detail.latestAnamnesis!,
+        physicalAssessment: {
+          ...detail.latestAnamnesis!.physicalAssessment,
+          professionalNotes: 'Nova observação clínica',
+        },
+      },
+    }
+    const assessSpy = vi
+      .spyOn(studentService, 'updateStudentAssessment')
+      .mockResolvedValue(updatedAssessment)
+
+    const statusSpy = vi
+      .spyOn(studentService, 'updateStudentStatus')
+      .mockResolvedValue({ ...updatedAssessment, status: 'ACTIVE' })
+
+    const updateStudentSpy = vi
+      .spyOn(studentService, 'updateStudent')
+      .mockResolvedValue({ ...updatedAssessment, status: 'ACTIVE', fullName: 'Maria Souza' })
+
+    const user = userEvent.setup()
+    renderDetail(detail.id)
+
+    await screen.findByText('Maria Silva')
+
+    const notesInput = screen.getByLabelText(/observações do profissional responsável/i)
+    await user.clear(notesInput)
+    await user.type(notesInput, 'Nova observação clínica')
+    await user.click(screen.getByRole('button', { name: /salvar avaliação/i }))
+
+    await waitFor(() => {
+      expect(assessSpy).toHaveBeenCalledWith(
+        detail.id,
+        'anamnesis-1',
+        expect.objectContaining({ professionalNotes: 'Nova observação clínica' }),
+      )
+      expect(screen.getByText('Avaliação salva com sucesso')).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole('button', { name: /^Ativo$/i }))
+    await waitFor(() => {
+      expect(statusSpy).toHaveBeenCalledWith(detail.id, 'ACTIVE')
+    })
+
+    await user.click(screen.getByRole('button', { name: /cadastro & emergência/i }))
+    await user.click(screen.getByRole('button', { name: /editar/i }))
+
+    const nameInput = screen.getByDisplayValue('Maria Silva')
+    await user.clear(nameInput)
+    await user.type(nameInput, 'Maria Souza')
+    await user.click(screen.getByRole('button', { name: /salvar alterações/i }))
+
+    await waitFor(() => {
+      expect(updateStudentSpy).toHaveBeenCalledWith(
+        detail.id,
+        expect.objectContaining({ fullName: 'Maria Souza' }),
+      )
+      expect(screen.getByText('Maria Souza')).toBeInTheDocument()
+    })
+  })
+})

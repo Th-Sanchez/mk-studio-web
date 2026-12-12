@@ -19,9 +19,6 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      // Padrão atual de carregamento de dados (fetch em useEffect) dispara esta regra.
-      // Mantida como aviso até migrarmos o data fetching (ex.: loaders do React Router / TanStack Query).
-      'react-hooks/set-state-in-effect': 'warn',
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
     },
   },

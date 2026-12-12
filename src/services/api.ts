@@ -52,17 +52,47 @@ export interface ApiErrorPayload {
   error?: string
   message: string
   fieldErrors?: Record<string, string>
+  retryAfterSeconds?: number
 }
 
 export class ApiError extends Error {
   status: number
   fieldErrors?: Record<string, string>
+  retryAfterSeconds?: number
 
   constructor(payload: ApiErrorPayload) {
     super(payload.message || 'Erro inesperado ao comunicar com o servidor.')
     this.status = payload.status
     this.fieldErrors = payload.fieldErrors
+    this.retryAfterSeconds = payload.retryAfterSeconds
   }
+}
+
+export function parseRetryAfterSeconds(headerValue: string | null): number | undefined {
+  if (!headerValue) return undefined
+  const trimmed = headerValue.trim()
+  if (!trimmed) return undefined
+
+  if (/^\d+$/.test(trimmed)) {
+    const seconds = Number.parseInt(trimmed, 10)
+    return seconds > 0 ? seconds : undefined
+  }
+
+  const timestamp = Date.parse(trimmed)
+  if (!Number.isFinite(timestamp)) return undefined
+  const diffSeconds = Math.ceil((timestamp - Date.now()) / 1000)
+  return diffSeconds > 0 ? diffSeconds : undefined
+}
+
+export function formatRateLimitMessage(retryAfterSeconds?: number): string {
+  if (!retryAfterSeconds || retryAfterSeconds <= 0) {
+    return 'Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente novamente.'
+  }
+  if (retryAfterSeconds < 60) {
+    return `Muitas tentativas em pouco tempo. Tente novamente em ${retryAfterSeconds} ${retryAfterSeconds === 1 ? 'segundo' : 'segundos'}.`
+  }
+  const minutes = Math.ceil(retryAfterSeconds / 60)
+  return `Muitas tentativas em pouco tempo. Tente novamente em ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}.`
 }
 
 export async function apiRequest<T>(
@@ -98,10 +128,21 @@ export async function apiRequest<T>(
     if (authenticated && response.status === 401) {
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
     }
+    const retryAfterSeconds =
+      response.status === 429
+        ? parseRetryAfterSeconds(response.headers.get('Retry-After'))
+        : undefined
+    const message =
+      response.status === 429
+        ? retryAfterSeconds !== undefined
+          ? formatRateLimitMessage(retryAfterSeconds)
+          : data?.message || formatRateLimitMessage()
+        : data?.message || `Erro HTTP ${response.status}`
     throw new ApiError({
       status: response.status,
-      message: data?.message || `Erro HTTP ${response.status}`,
+      message,
       fieldErrors: data?.fieldErrors,
+      retryAfterSeconds,
     })
   }
 

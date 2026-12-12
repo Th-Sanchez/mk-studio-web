@@ -24,10 +24,7 @@ export function LoginPage() {
   }, [])
 
   useEffect(() => {
-    if (!submitting) {
-      setSlowWakeUp(false)
-      return
-    }
+    if (!submitting) return
     const timer = window.setTimeout(() => setSlowWakeUp(true), 4000)
     return () => window.clearTimeout(timer)
   }, [submitting])
@@ -35,6 +32,7 @@ export function LoginPage() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError(null)
+    setSlowWakeUp(false)
     setSubmitting(true)
 
     try {
@@ -48,6 +46,7 @@ export function LoginPage() {
       }
     } finally {
       setSubmitting(false)
+      setSlowWakeUp(false)
     }
   }
 

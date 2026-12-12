@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -36,7 +36,9 @@ export function StudentsListPage() {
   const [statusFilter, setStatusFilter] = useState<StudentStatus | ''>('')
   const [onlyHealthAlerts, setOnlyHealthAlerts] = useState(false)
   const [page, setPage] = useState(0)
-  const [loading, setLoading] = useState(true)
+  const queryKey = `${debouncedSearch}|${statusFilter}|${onlyHealthAlerts}|${page}`
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const loading = loadedKey !== queryKey
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
 
@@ -48,36 +50,43 @@ export function StudentsListPage() {
     return () => window.clearTimeout(timer)
   }, [searchInput])
 
-  const loadData = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const [summaryRes, listRes] = await Promise.all([
-        fetchStudentsSummary(),
-        fetchStudents({
-          search: debouncedSearch,
-          status: statusFilter,
-          onlyHealthAlerts,
-          page,
-          size: 20,
-        }),
-      ])
-      setSummary(summaryRes)
-      setData(listRes)
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        // Logout e redirecionamento são feitos pelo SessionWatcher
-        return
-      }
-      setError(err instanceof Error ? err.message : 'Erro ao carregar lista de alunos.')
-    } finally {
-      setLoading(false)
-    }
-  }, [debouncedSearch, statusFilter, onlyHealthAlerts, page])
-
   useEffect(() => {
-    loadData()
-  }, [loadData])
+    let cancelled = false
+
+    Promise.all([
+      fetchStudentsSummary(),
+      fetchStudents({
+        search: debouncedSearch,
+        status: statusFilter,
+        onlyHealthAlerts,
+        page,
+        size: 20,
+      }),
+    ])
+      .then(([summaryRes, listRes]) => {
+        if (cancelled) return
+        setSummary(summaryRes)
+        setData(listRes)
+        setError(null)
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        if (err instanceof ApiError && err.status === 401) {
+          // Logout e redirecionamento são feitos pelo SessionWatcher
+          return
+        }
+        setError(err instanceof Error ? err.message : 'Erro ao carregar lista de alunos.')
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadedKey(queryKey)
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [debouncedSearch, statusFilter, onlyHealthAlerts, page, queryKey])
 
   async function handleCopyRegistrationLink() {
     const url = `${window.location.origin}/cadastro`
