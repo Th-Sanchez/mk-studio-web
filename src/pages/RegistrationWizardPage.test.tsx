@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as api from '../services/api'
 import * as studentService from '../services/studentService'
 import {
   FALLBACK_TERMS,
@@ -59,7 +60,12 @@ function renderWizard() {
 describe('RegistrationWizardPage', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
+    vi.spyOn(api, 'checkApiHealth').mockResolvedValue({ status: 'UP', service: 'mk-studio-api' })
     vi.spyOn(studentService, 'fetchCurrentTerms').mockResolvedValue(FALLBACK_TERMS)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('bloqueia avanço na etapa 1 quando campos obrigatórios estão vazios', async () => {
@@ -119,5 +125,58 @@ describe('RegistrationWizardPage', () => {
       expect(screen.getByText('Cadastro enviado com sucesso')).toBeInTheDocument()
     })
     expect(localStorage.getItem(DRAFT_STORAGE_KEY)).toBeNull()
+  })
+
+  it('exibe aviso de servidor acordando quando o envio demora mais de 4 segundos', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(makeValidDraft()))
+
+    let resolveSubmit!: (value: {
+      studentId: string
+      anamnesisId: string
+      fullName: string
+      status: 'NEW'
+      signedAt: string
+    }) => void
+
+    vi.spyOn(studentService, 'submitPublicRegistration').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSubmit = resolve
+        }),
+    )
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    renderWizard()
+
+    for (let i = 0; i < 6; i++) {
+      await user.click(screen.getByRole('button', { name: /próximo/i }))
+    }
+
+    await user.click(screen.getByLabelText(FALLBACK_TERMS.termsAcceptanceLabel))
+    await user.click(screen.getByLabelText(FALLBACK_TERMS.lgpdConsentLabel))
+    await user.click(screen.getByRole('button', { name: /finalizar cadastro/i }))
+
+    expect(screen.getByRole('button', { name: /enviando\.\.\./i })).toBeInTheDocument()
+    expect(screen.queryByText(/O servidor seguro está acordando/i)).not.toBeInTheDocument()
+
+    act(() => {
+      vi.advanceTimersByTime(4100)
+    })
+
+    expect(screen.getByRole('button', { name: /conectando ao servidor\.\.\./i })).toBeInTheDocument()
+    expect(screen.getByText(/O servidor seguro está acordando/i)).toBeInTheDocument()
+
+    await act(async () => {
+      resolveSubmit({
+        studentId: 'student-slow',
+        anamnesisId: 'anamnesis-slow',
+        fullName: 'Maria Silva',
+        status: 'NEW',
+        signedAt: '2026-12-12T20:00:00Z',
+      })
+    })
+
+    expect(await screen.findByText('Cadastro enviado com sucesso')).toBeInTheDocument()
   })
 })

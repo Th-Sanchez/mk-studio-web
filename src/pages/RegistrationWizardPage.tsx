@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertCircle, ArrowLeft, ArrowRight, Loader2, RotateCcw, Send } from 'lucide-react'
 import { ThemeToggle } from '../components/ThemeToggle'
-import { ApiError } from '../services/api'
+import { ApiError, checkApiHealth } from '../services/api'
 import { fetchCurrentTerms, submitPublicRegistration } from '../services/studentService'
 import {
   createDefaultRegistrationPayload,
@@ -35,6 +35,7 @@ export function RegistrationWizardPage() {
   const [showOptionalMetrics, setShowOptionalMetrics] = useState(false)
   const [stepError, setStepError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [slowWakeUp, setSlowWakeUp] = useState(false)
   const [completed, setCompleted] = useState<PublicRegistrationResponse | null>(null)
 
   useEffect(() => {
@@ -59,6 +60,12 @@ export function RegistrationWizardPage() {
       // Ignore storage quota errors
     }
   }, [form, completed])
+
+  useEffect(() => {
+    if (!submitting) return
+    const timer = window.setTimeout(() => setSlowWakeUp(true), 4000)
+    return () => window.clearTimeout(timer)
+  }, [submitting])
 
   const computedAge = calculateAge(form.personalData.birthDate)
 
@@ -102,6 +109,9 @@ export function RegistrationWizardPage() {
     }
     setStepError(null)
     const nextStep = Math.min(STEPS.length, step + 1)
+    if (nextStep === 7) {
+      checkApiHealth().catch(() => undefined)
+    }
     if (nextStep === 7 && !form.consent.signerName.trim() && form.personalData.fullName.trim()) {
       setForm((prev) => ({
         ...prev,
@@ -136,6 +146,7 @@ export function RegistrationWizardPage() {
     }
 
     setStepError(null)
+    setSlowWakeUp(false)
     setSubmitting(true)
     try {
       const result = await submitPublicRegistration(form)
@@ -151,6 +162,7 @@ export function RegistrationWizardPage() {
       }
     } finally {
       setSubmitting(false)
+      setSlowWakeUp(false)
     }
   }
 
@@ -284,7 +296,7 @@ export function RegistrationWizardPage() {
                 {submitting ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Enviando...
+                    {slowWakeUp ? 'Conectando ao servidor...' : 'Enviando...'}
                   </>
                 ) : (
                   <>
@@ -295,6 +307,17 @@ export function RegistrationWizardPage() {
               </button>
             )}
           </div>
+
+          {submitting && slowWakeUp && (
+            <p
+              role="status"
+              aria-live="polite"
+              className="mt-4 rounded-[4px] border border-mk-hairline bg-mk-alabaster px-3.5 py-2.5 text-center text-xs leading-relaxed text-mk-stone dark:border-white/12 dark:bg-mk-elevated dark:text-mk-stone-dark"
+            >
+              O servidor seguro está acordando após um período de inatividade. Seu cadastro está
+              sendo enviado e isso pode levar alguns segundos — não feche esta página.
+            </p>
+          )}
         </div>
 
         <p className="mt-5 text-center text-[11px] text-mk-stone dark:text-mk-stone-dark">
