@@ -54,6 +54,8 @@ export async function installMockApi(
   const students = new Map<string, StudentDetail>()
   const anamnesisHistoryByStudent = new Map<string, AnamnesisHistoryItem[]>()
   let nextSeq = 1
+  let adminPassword = 'senha123'
+  const validResetTokens = new Set<string>(['e2e-reset-token'])
 
   await page.route('https://viacep.com.br/ws/*/json/', (route) =>
     jsonResponse(route, 200, {
@@ -173,7 +175,7 @@ export async function installMockApi(
 
     if (method === 'POST' && path === '/auth/login') {
       const { email, password } = request.postDataJSON() as { email: string; password: string }
-      if (email === 'personal@mkstudio.com' && password === 'senha123') {
+      if (email === 'personal@mkstudio.com' && password === adminPassword) {
         return jsonResponse(route, 200, {
           accessToken: makeValidJwt(),
           tokenType: 'Bearer',
@@ -190,6 +192,47 @@ export async function installMockApi(
         status: 401,
         message: 'E-mail ou senha inválidos.',
       })
+    }
+
+    if (method === 'POST' && path === '/auth/forgot-password') {
+      validResetTokens.add('e2e-reset-token')
+      return jsonResponse(route, 200, {
+        message: 'Se o e-mail estiver cadastrado, enviaremos as instruções para redefinição de senha.',
+      })
+    }
+
+    if (method === 'POST' && path === '/auth/reset-password') {
+      const { token, newPassword } = request.postDataJSON() as {
+        token: string
+        newPassword: string
+      }
+      if (!validResetTokens.has(token)) {
+        return jsonResponse(route, 400, {
+          status: 400,
+          message: 'Link de recuperação inválido ou expirado.',
+        })
+      }
+      adminPassword = newPassword
+      validResetTokens.delete(token)
+      return jsonResponse(route, 200, {
+        message: 'Senha redefinida com sucesso. Faça login com sua nova senha.',
+      })
+    }
+
+    if (method === 'POST' && path === '/auth/change-password') {
+      const auth = request.headers()['authorization']
+      if (!auth || !auth.startsWith('Bearer ')) {
+        return jsonResponse(route, 401, { status: 401, message: 'Não autorizado.' })
+      }
+      const { currentPassword, newPassword } = request.postDataJSON() as {
+        currentPassword: string
+        newPassword: string
+      }
+      if (currentPassword !== adminPassword) {
+        return jsonResponse(route, 400, { status: 400, message: 'Senha atual incorreta.' })
+      }
+      adminPassword = newPassword
+      return jsonResponse(route, 200, { message: 'Senha alterada com sucesso.' })
     }
 
     if (path.startsWith('/admin/')) {

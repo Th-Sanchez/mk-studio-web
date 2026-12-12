@@ -4,13 +4,16 @@ import {
   AlertTriangle,
   ArrowRight,
   Check,
+  CheckCircle2,
   Copy,
+  KeyRound,
   Loader2,
   LogOut,
   MessageCircle,
   Search,
   Users,
 } from 'lucide-react'
+import { ChangePasswordModal } from '../components/ChangePasswordModal'
 import { StatusBadge } from '../components/StatusBadge'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { ApiError } from '../services/api'
@@ -41,6 +44,8 @@ export function StudentsListPage() {
   const loading = loadedKey !== queryKey
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -99,6 +104,11 @@ export function StudentsListPage() {
     }
   }
 
+  function handlePasswordChanged(message: string) {
+    setToast(message)
+    window.setTimeout(() => setToast(null), 3500)
+  }
+
   function handleLogout() {
     logoutAdmin()
     navigate('/login', { replace: true })
@@ -138,6 +148,16 @@ export function StudentsListPage() {
             </button>
 
             <ThemeToggle />
+
+            <button
+              type="button"
+              onClick={() => setPasswordModalOpen(true)}
+              title="Alterar senha"
+              aria-label="Alterar senha"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-mk-hairline bg-white text-mk-stone hover:border-black hover:text-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-stone-dark dark:hover:border-mk-gold dark:hover:text-mk-ivory"
+            >
+              <KeyRound className="h-4 w-4" />
+            </button>
 
             <button
               type="button"
@@ -401,6 +421,19 @@ export function StudentsListPage() {
           MK STUDIO • Piracaia — SP
         </p>
       </main>
+
+      <ChangePasswordModal
+        open={passwordModalOpen}
+        onClose={() => setPasswordModalOpen(false)}
+        onSuccess={handlePasswordChanged}
+      />
+
+      {toast && (
+        <div className="fixed inset-x-4 bottom-6 z-50 mx-auto flex max-w-sm items-center gap-2.5 rounded-[4px] bg-black px-4 py-3 text-white shadow-2xl dark:border dark:border-mk-gold/40 dark:bg-mk-charcoal">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-mk-gold" />
+          <span className="text-xs font-semibold tracking-wide">{toast}</span>
+        </div>
+      )}
     </div>
   )
 }

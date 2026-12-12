@@ -147,4 +147,42 @@ test.describe('Fluxo principal MK Studio', () => {
     const storedToken = await page.evaluate(() => localStorage.getItem('mk_studio_access_token'))
     expect(storedToken).toBeNull()
   })
+
+  test('fluxo de recuperação e troca de senha do administrador', async ({ page }) => {
+    await installMockApi(page)
+
+    await page.goto('/login')
+    await page.getByRole('link', { name: /esqueci minha senha/i }).click()
+    await expect(page).toHaveURL(/\/esqueci-senha$/)
+
+    await page.getByLabel(/e-mail cadastrado/i).fill('personal@mkstudio.com')
+    await page.getByRole('button', { name: /enviar instruções/i }).click()
+    await expect(
+      page.getByText(/se o e-mail estiver cadastrado, enviaremos as instruções/i),
+    ).toBeVisible()
+
+    // Redefinição via link com token e login com nova senha
+    await page.goto('/redefinir-senha?token=e2e-reset-token')
+    await page.getByLabel(/^nova senha$/i).fill('NovaSenha2026')
+    await page.getByLabel(/confirmar nova senha/i).fill('NovaSenha2026')
+    await page.getByRole('button', { name: /salvar nova senha/i }).click()
+
+    await expect(page).toHaveURL(/\/login$/)
+    await expect(page.getByText(/senha redefinida com sucesso/i)).toBeVisible()
+
+    await page.locator('#email').fill('personal@mkstudio.com')
+    await page.locator('#password').fill('NovaSenha2026')
+    await page.getByRole('button', { name: /entrar no painel/i }).click()
+    await expect(page).toHaveURL(/\/alunos$/)
+
+    // Troca autenticada no modal do painel
+    await page.getByRole('button', { name: /alterar senha/i }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.getByLabel(/senha atual/i).fill('NovaSenha2026')
+    await page.getByLabel(/^nova senha$/i).fill('SenhaFinal2027')
+    await page.getByLabel(/confirmar nova senha/i).fill('SenhaFinal2027')
+    await page.getByRole('button', { name: /atualizar senha/i }).click()
+
+    await expect(page.getByText('Senha alterada com sucesso.')).toBeVisible()
+  })
 })

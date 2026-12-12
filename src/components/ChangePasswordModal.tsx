@@ -1,0 +1,184 @@
+import { useState, type FormEvent } from 'react'
+import { AlertCircle, KeyRound, Loader2, X } from 'lucide-react'
+import { ApiError } from '../services/api'
+import { changeAdminPassword } from '../services/authService'
+
+interface ChangePasswordModalProps {
+  open: boolean
+  onClose: () => void
+  onSuccess: (message: string) => void
+}
+
+function ChangePasswordModalContent({
+  onClose,
+  onSuccess,
+}: Omit<ChangePasswordModalProps, 'open'>) {
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+
+    if (
+      newPassword.length < 8 ||
+      !/[A-Za-z]/.test(newPassword) ||
+      !/\d/.test(newPassword)
+    ) {
+      setError('A nova senha deve ter pelo menos 8 caracteres, incluindo letras e números.')
+      return
+    }
+
+    if (newPassword !== confirmPassword) {
+      setError('A confirmação da nova senha não confere.')
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      const response = await changeAdminPassword(currentPassword, newPassword)
+      onSuccess(response.message)
+      onClose()
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.status === 401) {
+          return
+        }
+        setError(err.message)
+      } else {
+        setError('Erro ao alterar senha. Tente novamente.')
+      }
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="change-password-title"
+    >
+      <div className="w-full max-w-md rounded-[4px] border border-mk-hairline bg-white p-6 shadow-2xl dark:border-white/15 dark:bg-mk-charcoal">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <KeyRound className="h-4 w-4 text-mk-gold-text dark:text-mk-gold" />
+            <h2
+              id="change-password-title"
+              className="font-serif text-lg font-semibold text-black dark:text-mk-ivory"
+            >
+              Alterar Senha
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar"
+            className="rounded-[4px] p-1 text-mk-stone hover:text-black dark:text-mk-stone-dark dark:hover:text-mk-ivory"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <p className="mt-1 text-xs text-mk-stone dark:text-mk-stone-dark">
+          Atualize sua senha de acesso ao painel administrativo.
+        </p>
+
+        <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
+          {error && (
+            <div className="flex items-start gap-2 rounded-[4px] border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div>
+            <label
+              htmlFor="modal-current-password"
+              className="mb-1 block text-[10px] font-bold uppercase tracking-[0.16em] text-mk-stone dark:text-mk-stone-dark"
+            >
+              Senha atual
+            </label>
+            <input
+              id="modal-current-password"
+              type="password"
+              required
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-black focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:focus:border-mk-gold"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="modal-new-password"
+              className="mb-1 block text-[10px] font-bold uppercase tracking-[0.16em] text-mk-stone dark:text-mk-stone-dark"
+            >
+              Nova senha
+            </label>
+            <input
+              id="modal-new-password"
+              type="password"
+              required
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Mín. 8 caracteres (letras e números)"
+              className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-black focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:focus:border-mk-gold"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="modal-confirm-password"
+              className="mb-1 block text-[10px] font-bold uppercase tracking-[0.16em] text-mk-stone dark:text-mk-stone-dark"
+            >
+              Confirmar nova senha
+            </label>
+            <input
+              id="modal-confirm-password"
+              type="password"
+              required
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-black focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:focus:border-mk-gold"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-[4px] border border-mk-hairline bg-white px-4 py-2 text-xs font-semibold uppercase tracking-wider text-mk-stone hover:text-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-stone-dark dark:hover:text-mk-ivory"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex items-center gap-2 rounded-[4px] bg-mk-gold px-4 py-2 text-xs font-bold uppercase tracking-wider text-black transition hover:bg-mk-gold-hover disabled:opacity-60"
+            >
+              {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>{submitting ? 'Salvando...' : 'Atualizar Senha'}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+export function ChangePasswordModal({
+  open,
+  onClose,
+  onSuccess,
+}: ChangePasswordModalProps) {
+  if (!open) return null
+  return <ChangePasswordModalContent onClose={onClose} onSuccess={onSuccess} />
+}

@@ -16,6 +16,10 @@ export interface LoginResponse {
   user: AuthenticatedUser
 }
 
+export interface AuthMessageResponse {
+  message: string
+}
+
 export async function loginAdmin(email: string, password: string): Promise<LoginResponse> {
   const response = await apiRequest<LoginResponse>('/auth/login', {
     method: 'POST',
@@ -24,6 +28,37 @@ export async function loginAdmin(email: string, password: string): Promise<Login
   setAccessToken(response.accessToken)
   localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(response.user))
   return response
+}
+
+export function changeAdminPassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<AuthMessageResponse> {
+  return apiRequest<AuthMessageResponse>(
+    '/auth/change-password',
+    {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    },
+    true,
+  )
+}
+
+export function requestPasswordReset(email: string): Promise<AuthMessageResponse> {
+  return apiRequest<AuthMessageResponse>('/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+}
+
+export function confirmPasswordReset(
+  token: string,
+  newPassword: string,
+): Promise<AuthMessageResponse> {
+  return apiRequest<AuthMessageResponse>('/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ token, newPassword }),
+  })
 }
 
 export function logoutAdmin(): void {

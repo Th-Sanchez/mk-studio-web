@@ -1,9 +1,11 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { SessionWatcher } from './components/SessionWatcher'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { RegistrationWizardPage } from './pages/RegistrationWizardPage'
+import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { StudentDetailPage } from './pages/StudentDetailPage'
 import { StudentsListPage } from './pages/StudentsListPage'
 
@@ -15,6 +17,8 @@ export default function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/cadastro" element={<RegistrationWizardPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/esqueci-senha" element={<ForgotPasswordPage />} />
+        <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
         <Route
           path="/alunos"
           element={

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { AlertCircle, ArrowLeft, Loader2, Lock } from 'lucide-react'
+import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, Lock } from 'lucide-react'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { ApiError, checkApiHealth } from '../services/api'
 import { loginAdmin } from '../services/authService'
@@ -8,7 +8,11 @@ import { loginAdmin } from '../services/authService'
 export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const locationState = location.state as { from?: string; sessionExpired?: boolean } | null
+  const locationState = location.state as {
+    from?: string
+    sessionExpired?: boolean
+    notice?: string
+  } | null
   const redirectTo = locationState?.from || '/alunos'
 
   const [email, setEmail] = useState('')
@@ -78,6 +82,13 @@ export function LoginPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="mt-7 space-y-4">
+          {locationState?.notice && !error && (
+            <div className="flex items-start gap-2 rounded-[4px] border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-700/60 dark:bg-emerald-950/50 dark:text-emerald-200">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{locationState.notice}</span>
+            </div>
+          )}
+
           {error && (
             <div className="flex items-start gap-2 rounded-[4px] border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -105,12 +116,20 @@ export function LoginPage() {
           </div>
 
           <div>
-            <label
-              htmlFor="password"
-              className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.14em] text-mk-stone dark:text-mk-stone-dark"
-            >
-              Senha
-            </label>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label
+                htmlFor="password"
+                className="block text-[11px] font-bold uppercase tracking-[0.14em] text-mk-stone dark:text-mk-stone-dark"
+              >
+                Senha
+              </label>
+              <Link
+                to="/esqueci-senha"
+                className="text-[11px] font-semibold text-mk-gold-text hover:underline dark:text-mk-gold"
+              >
+                Esqueci minha senha
+              </Link>
+            </div>
             <input
               id="password"
               type="password"
