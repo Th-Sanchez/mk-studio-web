@@ -179,9 +179,9 @@ export function RegistrationWizardPage() {
         <div className="mx-auto max-w-2xl px-4 py-3.5">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <p className="font-serif text-base font-semibold tracking-[0.06em] text-black sm:text-lg dark:text-mk-ivory">
+              <h1 className="font-serif text-base font-semibold tracking-[0.06em] text-black sm:text-lg dark:text-mk-ivory">
                 ANAMNESE – MK STUDIO
-              </p>
+              </h1>
               <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-mk-gold-text dark:text-mk-gold">
                 Etapa {step} de {STEPS.length} — {currentStepInfo.title}
               </p>
@@ -192,16 +192,25 @@ export function RegistrationWizardPage() {
                 type="button"
                 onClick={handleResetDraft}
                 title="Limpar rascunho"
+                aria-label="Limpar rascunho"
                 className="inline-flex h-9 items-center gap-1 rounded-[4px] border border-mk-hairline bg-white px-2.5 text-xs font-semibold text-mk-stone hover:border-black hover:text-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-stone-dark dark:hover:border-mk-gold dark:hover:text-mk-ivory"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Limpar</span>
               </button>
               <ThemeToggle />
             </div>
           </div>
 
-          <div className="mt-3 h-[3px] w-full overflow-hidden bg-mk-hairline dark:bg-white/10">
+          <div
+            role="progressbar"
+            aria-label="Progresso do cadastro"
+            aria-valuenow={step}
+            aria-valuemin={1}
+            aria-valuemax={STEPS.length}
+            aria-valuetext={`Etapa ${step} de ${STEPS.length}: ${currentStepInfo.title}`}
+            className="mt-3 h-[3px] w-full overflow-hidden bg-mk-hairline dark:bg-white/10"
+          >
             <div
               className="h-full bg-mk-gold transition-all duration-300"
               style={{ width: `${progressPercent}%` }}
@@ -212,8 +221,11 @@ export function RegistrationWizardPage() {
 
       <main className="mx-auto max-w-2xl px-4 pt-6">
         {stepError && (
-          <div className="mb-5 flex items-start gap-2.5 rounded-[4px] border border-rose-300 bg-rose-50 p-3.5 text-sm text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div
+            role="alert"
+            className="mb-5 flex items-start gap-2.5 rounded-[4px] border border-rose-300 bg-rose-50 p-3.5 text-sm text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{stepError}</span>
           </div>
         )}

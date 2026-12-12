@@ -15,14 +15,17 @@ export function Step5Goals({ form, setForm }: StepProps) {
   return (
     <div className="mt-5 space-y-5">
       <div>
-        <label className={LABEL_CLASS}>Qual é seu principal objetivo? *</label>
-        <div className="grid gap-2.5 sm:grid-cols-2">
+        <span id="reg-primary-goal-label" className={LABEL_CLASS}>
+          Qual é seu principal objetivo? *
+        </span>
+        <div role="group" aria-labelledby="reg-primary-goal-label" className="grid gap-2.5 sm:grid-cols-2">
           {(Object.keys(PRIMARY_GOAL_LABELS) as PrimaryGoal[]).map((goalKey) => {
             const selected = form.goalsAndExpectations.primaryGoal === goalKey
             return (
               <button
                 key={goalKey}
                 type="button"
+                aria-pressed={selected}
                 onClick={() =>
                   setForm((prev) => ({
                     ...prev,
@@ -49,8 +52,11 @@ export function Step5Goals({ form, setForm }: StepProps) {
 
       {form.goalsAndExpectations.primaryGoal === 'OTHER' && (
         <div>
-          <label className={LABEL_CLASS}>Descreva seu objetivo principal *</label>
+          <label htmlFor="reg-primary-goal-other" className={LABEL_CLASS}>
+            Descreva seu objetivo principal *
+          </label>
           <input
+            id="reg-primary-goal-other"
             type="text"
             value={form.goalsAndExpectations.primaryGoalOther ?? ''}
             onChange={(e) =>
@@ -70,8 +76,11 @@ export function Step5Goals({ form, setForm }: StepProps) {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label className={LABEL_CLASS}>Objetivo secundário (opcional)</label>
+          <label htmlFor="reg-secondary-goal" className={LABEL_CLASS}>
+            Objetivo secundário (opcional)
+          </label>
           <input
+            id="reg-secondary-goal"
             type="text"
             value={form.goalsAndExpectations.secondaryGoal ?? ''}
             onChange={(e) =>
@@ -89,8 +98,11 @@ export function Step5Goals({ form, setForm }: StepProps) {
         </div>
 
         <div>
-          <label className={LABEL_CLASS}>Região do corpo com maior atenção (opcional)</label>
+          <label htmlFor="reg-focus-body-area" className={LABEL_CLASS}>
+            Região do corpo com maior atenção (opcional)
+          </label>
           <input
+            id="reg-focus-body-area"
             type="text"
             value={form.goalsAndExpectations.focusBodyArea ?? ''}
             onChange={(e) =>
@@ -109,8 +121,11 @@ export function Step5Goals({ form, setForm }: StepProps) {
       </div>
 
       <div>
-        <label className={LABEL_CLASS}>Qual é sua disponibilidade semanal para treinar? *</label>
+        <label htmlFor="reg-weekly-availability" className={LABEL_CLASS}>
+          Qual é sua disponibilidade semanal para treinar? *
+        </label>
         <input
+          id="reg-weekly-availability"
           type="text"
           value={form.goalsAndExpectations.weeklyAvailability}
           onChange={(e) =>
@@ -128,14 +143,17 @@ export function Step5Goals({ form, setForm }: StepProps) {
       </div>
 
       <div>
-        <label className={LABEL_CLASS}>Quantas vezes por semana pretende treinar? *</label>
-        <div className="grid grid-cols-7 gap-2">
+        <span id="reg-intended-frequency-label" className={LABEL_CLASS}>
+          Quantas vezes por semana pretende treinar? *
+        </span>
+        <div role="group" aria-labelledby="reg-intended-frequency-label" className="grid grid-cols-7 gap-2">
           {[1, 2, 3, 4, 5, 6, 7].map((freq) => {
             const selected = form.goalsAndExpectations.intendedWeeklyFrequency === freq
             return (
               <button
                 key={freq}
                 type="button"
+                aria-pressed={selected}
                 onClick={() =>
                   setForm((prev) => ({
                     ...prev,

@@ -83,15 +83,21 @@ export function LoginPage() {
 
         <form onSubmit={handleSubmit} className="mt-7 space-y-4">
           {locationState?.notice && !error && (
-            <div className="flex items-start gap-2 rounded-[4px] border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-700/60 dark:bg-emerald-950/50 dark:text-emerald-200">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            <div
+              role="status"
+              className="flex items-start gap-2 rounded-[4px] border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-700/60 dark:bg-emerald-950/50 dark:text-emerald-200"
+            >
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{locationState.notice}</span>
             </div>
           )}
 
           {error && (
-            <div className="flex items-start gap-2 rounded-[4px] border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-[4px] border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{error}</span>
             </div>
           )}
@@ -161,7 +167,11 @@ export function LoginPage() {
           </button>
 
           {slowWakeUp && (
-            <p className="text-center text-xs text-mk-stone dark:text-mk-stone-dark">
+            <p
+              role="status"
+              aria-live="polite"
+              className="text-center text-xs text-mk-stone dark:text-mk-stone-dark"
+            >
               O servidor seguro está sendo iniciado. Isso pode levar alguns segundos no primeiro
               acesso.
             </p>

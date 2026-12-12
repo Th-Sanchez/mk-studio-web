@@ -132,6 +132,8 @@ export function ReassessmentHistorySection({
 
         <button
           type="button"
+          aria-expanded={showForm}
+          aria-controls="reassessment-form"
           onClick={showForm ? handleCancelForm : handleOpenForm}
           className={`inline-flex h-9 items-center gap-1.5 rounded-[4px] px-3 text-[11px] font-bold uppercase tracking-wider transition ${
             showForm
@@ -146,6 +148,7 @@ export function ReassessmentHistorySection({
 
       {showForm && (
         <form
+          id="reassessment-form"
           onSubmit={handleSubmit}
           className="space-y-4 rounded-[4px] border border-mk-gold/40 bg-mk-alabaster/60 p-4 dark:border-mk-gold/30 dark:bg-mk-elevated/60"
         >
@@ -159,7 +162,10 @@ export function ReassessmentHistorySection({
           </div>
 
           {validationError && (
-            <div className="rounded-[4px] border border-rose-300 bg-rose-50 p-2.5 text-xs text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200">
+            <div
+              role="alert"
+              className="rounded-[4px] border border-rose-300 bg-rose-50 p-2.5 text-xs text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200"
+            >
               {validationError}
             </div>
           )}

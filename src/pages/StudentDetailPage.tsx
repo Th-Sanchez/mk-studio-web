@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   Activity,
@@ -56,6 +56,14 @@ import { MedicalTab } from './student-detail/MedicalTab'
 import { PersonalTab } from './student-detail/PersonalTab'
 import { PhysicalEvolutionSection } from './student-detail/PhysicalEvolutionSection'
 import { ReassessmentHistorySection } from './student-detail/ReassessmentHistorySection'
+
+const DETAIL_TABS = [
+  { id: 'assessment', label: 'Avaliação & Notas', Icon: Activity },
+  { id: 'medical', label: 'Histórico Médico', Icon: Stethoscope },
+  { id: 'activity', label: 'Atividade & Objetivos', Icon: Target },
+  { id: 'personal', label: 'Cadastro & Emergência', Icon: Contact },
+  { id: 'consent', label: 'Termo & Assinatura', Icon: FileSignature },
+] as const
 
 export function StudentDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -281,6 +289,25 @@ export function StudentDetailPage() {
     }
   }
 
+  function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, currentIndex: number) {
+    let nextIndex: number | null = null
+    if (e.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % DETAIL_TABS.length
+    } else if (e.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + DETAIL_TABS.length) % DETAIL_TABS.length
+    } else if (e.key === 'Home') {
+      nextIndex = 0
+    } else if (e.key === 'End') {
+      nextIndex = DETAIL_TABS.length - 1
+    }
+
+    if (nextIndex === null) return
+    e.preventDefault()
+    const nextTabId = DETAIL_TABS[nextIndex].id
+    setActiveTab(nextTabId)
+    document.getElementById(`tab-${nextTabId}`)?.focus()
+  }
+
   async function handleDelete() {
     if (!student) return
     const confirmed = window.confirm(
@@ -369,9 +396,10 @@ export function StudentDetailPage() {
               )}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-9 items-center gap-1.5 rounded-[4px] bg-[#16A34A] px-3 text-[11px] font-semibold tracking-wider text-white shadow-[0_1px_4px_rgba(22,163,74,0.2)] transition hover:bg-emerald-700"
+              aria-label="Abrir conversa no WhatsApp"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[4px] bg-[#15803D] px-3 text-[11px] font-semibold tracking-wider text-white shadow-[0_1px_4px_rgba(21,128,61,0.2)] transition hover:bg-[#166534]"
             >
-              <MessageCircle className="h-3.5 w-3.5" />
+              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">WhatsApp</span>
             </a>
             <ThemeToggle />
@@ -380,9 +408,13 @@ export function StudentDetailPage() {
       </header>
 
       {feedback && (
-        <div className="fixed inset-x-4 bottom-6 z-50 mx-auto flex max-w-sm items-center justify-between rounded-[4px] bg-black px-4 py-3 text-white shadow-2xl dark:border dark:border-mk-gold/40 dark:bg-mk-charcoal">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-x-4 bottom-6 z-50 mx-auto flex max-w-sm items-center justify-between rounded-[4px] bg-black px-4 py-3 text-white shadow-2xl dark:border dark:border-mk-gold/40 dark:bg-mk-charcoal"
+        >
           <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-mk-gold" />
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-mk-gold" aria-hidden="true" />
             <span className="text-xs font-semibold tracking-wide">{feedback}</span>
           </div>
           <span className="text-[10px] font-semibold uppercase tracking-widest text-mk-gold">
@@ -393,7 +425,10 @@ export function StudentDetailPage() {
 
       <main className="mx-auto max-w-2xl space-y-4 px-4 pt-5">
         {error && (
-          <div className="rounded-[4px] border border-rose-300 bg-rose-50 p-3.5 text-sm text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200">
+          <div
+            role="alert"
+            className="rounded-[4px] border border-rose-300 bg-rose-50 p-3.5 text-sm text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200"
+          >
             {error}
           </div>
         )}
@@ -425,7 +460,7 @@ export function StudentDetailPage() {
               </span>
             </div>
 
-            <span className="font-mono text-[10px] uppercase tracking-wider text-mk-stone/80 dark:text-mk-stone-dark/80">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-mk-stone dark:text-mk-stone-dark">
               {shortRegCode}
             </span>
           </div>
@@ -462,7 +497,7 @@ export function StudentDetailPage() {
                   {anamnesis.intendedWeeklyFrequency}x / semana
                 </span>
               </div>
-              <span className="ml-auto self-center text-[10px] uppercase tracking-widest text-mk-stone/75 dark:text-mk-stone-dark/75">
+              <span className="ml-auto self-center text-[10px] uppercase tracking-widest text-mk-stone dark:text-mk-stone-dark">
                 CAD. {formatDateBR(student.createdAt)}
               </span>
             </div>
@@ -470,20 +505,28 @@ export function StudentDetailPage() {
 
           <div className="-mx-5 -mb-5 bg-mk-alabaster/70 px-5 py-3 dark:bg-white/5">
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-mk-stone dark:text-mk-stone-dark">
+              <span
+                id="student-status-label"
+                className="text-[10px] font-bold uppercase tracking-[0.18em] text-mk-stone dark:text-mk-stone-dark"
+              >
                 Status Cadastral
               </span>
               <span className="text-[9px] font-medium uppercase tracking-wider text-mk-gold-text dark:text-mk-gold">
                 Atualizado {formatDateBR(student.updatedAt)}
               </span>
             </div>
-            <div className="grid grid-cols-3 gap-1 rounded-[4px] bg-white p-1 shadow-xs dark:bg-mk-elevated">
+            <div
+              role="group"
+              aria-labelledby="student-status-label"
+              className="grid grid-cols-3 gap-1 rounded-[4px] bg-white p-1 shadow-xs dark:bg-mk-elevated"
+            >
               {(['NEW', 'ACTIVE', 'INACTIVE'] as StudentStatus[]).map((s) => {
                 const isSelected = student.status === s
                 return (
                   <button
                     key={s}
                     type="button"
+                    aria-pressed={isSelected}
                     disabled={updatingStatus}
                     onClick={() => handleStatusChange(s)}
                     className={`flex items-center justify-center gap-1.5 rounded-[3px] py-1.5 text-[11px] uppercase tracking-wider transition-all ${
@@ -538,22 +581,20 @@ export function StudentDetailPage() {
         )}
 
         <nav aria-label="Abas do dossiê" className="-mx-4 overflow-x-auto px-4 py-1">
-          <div className="flex min-w-max items-center gap-2">
-            {(
-              [
-                { id: 'assessment', label: 'Avaliação & Notas', Icon: Activity },
-                { id: 'medical', label: 'Histórico Médico', Icon: Stethoscope },
-                { id: 'activity', label: 'Atividade & Objetivos', Icon: Target },
-                { id: 'personal', label: 'Cadastro & Emergência', Icon: Contact },
-                { id: 'consent', label: 'Termo & Assinatura', Icon: FileSignature },
-              ] as const
-            ).map(({ id: tabId, label, Icon }) => {
+          <div role="tablist" aria-label="Seções do dossiê" className="flex min-w-max items-center gap-2">
+            {DETAIL_TABS.map(({ id: tabId, label, Icon }, index) => {
               const active = activeTab === tabId
               return (
                 <button
                   key={tabId}
+                  id={`tab-${tabId}`}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-controls={`tabpanel-${tabId}`}
+                  tabIndex={active ? 0 : -1}
                   onClick={() => setActiveTab(tabId)}
+                  onKeyDown={(e) => handleTabKeyDown(e, index)}
                   className={`flex items-center gap-1.5 rounded-[3px] px-3.5 py-2 text-[11px] uppercase tracking-wider transition-all ${
                     active
                       ? 'bg-black font-semibold text-white shadow-xs dark:bg-mk-gold dark:text-black'
@@ -561,6 +602,7 @@ export function StudentDetailPage() {
                   }`}
                 >
                   <Icon
+                    aria-hidden="true"
                     className={`h-3.5 w-3.5 ${
                       active ? 'text-mk-gold dark:text-black' : 'text-mk-stone dark:text-mk-stone-dark'
                     }`}
@@ -572,50 +614,57 @@ export function StudentDetailPage() {
           </div>
         </nav>
 
-        {activeTab === 'assessment' && anamnesis && (
-          <>
-            <AssessmentTab
+        <div
+          id={`tabpanel-${activeTab}`}
+          role="tabpanel"
+          aria-labelledby={`tab-${activeTab}`}
+          className="space-y-4"
+        >
+          {activeTab === 'assessment' && anamnesis && (
+            <>
+              <AssessmentTab
+                anamnesis={anamnesis}
+                assessmentForm={assessmentForm}
+                onChange={setAssessmentForm}
+                onSubmit={handleSaveAssessment}
+                saving={savingAssessment}
+              />
+              <PhysicalEvolutionSection history={anamnesisHistory} />
+              <ReassessmentHistorySection
+                currentAnamnesis={anamnesis}
+                history={anamnesisHistory}
+                onCreateReassessment={handleCreateReassessment}
+                creating={creatingReassessment}
+              />
+            </>
+          )}
+
+          {activeTab === 'medical' && anamnesis && <MedicalTab anamnesis={anamnesis} />}
+
+          {activeTab === 'activity' && anamnesis && <ActivityTab anamnesis={anamnesis} />}
+
+          {activeTab === 'personal' && studentForm && (
+            <PersonalTab
+              student={student}
+              studentForm={studentForm}
+              editing={editingStudent}
+              saving={savingStudent}
+              deleting={deleting}
+              onToggleEdit={() => setEditingStudent((prev) => !prev)}
+              onChange={setStudentForm}
+              onSubmit={handleSaveStudent}
+              onDelete={handleDelete}
+            />
+          )}
+
+          {activeTab === 'consent' && anamnesis && (
+            <ConsentTab
               anamnesis={anamnesis}
-              assessmentForm={assessmentForm}
-              onChange={setAssessmentForm}
-              onSubmit={handleSaveAssessment}
-              saving={savingAssessment}
+              onExportDataJson={handleExportDataJson}
+              exportingDataJson={exportingDataJson}
             />
-            <PhysicalEvolutionSection history={anamnesisHistory} />
-            <ReassessmentHistorySection
-              currentAnamnesis={anamnesis}
-              history={anamnesisHistory}
-              onCreateReassessment={handleCreateReassessment}
-              creating={creatingReassessment}
-            />
-          </>
-        )}
-
-        {activeTab === 'medical' && anamnesis && <MedicalTab anamnesis={anamnesis} />}
-
-        {activeTab === 'activity' && anamnesis && <ActivityTab anamnesis={anamnesis} />}
-
-        {activeTab === 'personal' && studentForm && (
-          <PersonalTab
-            student={student}
-            studentForm={studentForm}
-            editing={editingStudent}
-            saving={savingStudent}
-            deleting={deleting}
-            onToggleEdit={() => setEditingStudent((prev) => !prev)}
-            onChange={setStudentForm}
-            onSubmit={handleSaveStudent}
-            onDelete={handleDelete}
-          />
-        )}
-
-        {activeTab === 'consent' && anamnesis && (
-          <ConsentTab
-            anamnesis={anamnesis}
-            onExportDataJson={handleExportDataJson}
-            exportingDataJson={exportingDataJson}
-          />
-        )}
+          )}
+        </div>
 
         {anamnesis && (
           <section className="flex items-center justify-between rounded-[4px] bg-white p-4 shadow-[0_1px_6px_rgba(0,0,0,0.03)] dark:border dark:border-white/10 dark:bg-mk-charcoal">

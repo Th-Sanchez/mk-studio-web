@@ -40,6 +40,7 @@ export function PersonalTab({
         </h3>
         <button
           type="button"
+          aria-expanded={editing}
           onClick={onToggleEdit}
           className="inline-flex items-center gap-1.5 rounded-[4px] border border-mk-hairline px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-black hover:border-black dark:border-white/15 dark:text-mk-ivory dark:hover:border-mk-gold"
         >
@@ -61,8 +62,11 @@ export function PersonalTab({
         <form onSubmit={onSubmit} className="mt-4 space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className={LABEL_CLASS}>Nome completo</label>
+              <label htmlFor="edit-student-full-name" className={LABEL_CLASS}>
+                Nome completo
+              </label>
               <input
+                id="edit-student-full-name"
                 type="text"
                 required
                 value={studentForm.fullName}
@@ -73,8 +77,11 @@ export function PersonalTab({
               />
             </div>
             <div>
-              <label className={LABEL_CLASS}>WhatsApp</label>
+              <label htmlFor="edit-student-phone" className={LABEL_CLASS}>
+                WhatsApp
+              </label>
               <input
+                id="edit-student-phone"
                 type="tel"
                 required
                 value={studentForm.phone}
@@ -85,8 +92,11 @@ export function PersonalTab({
               />
             </div>
             <div>
-              <label className={LABEL_CLASS}>Data de nascimento</label>
+              <label htmlFor="edit-student-birth-date" className={LABEL_CLASS}>
+                Data de nascimento
+              </label>
               <input
+                id="edit-student-birth-date"
                 type="date"
                 required
                 value={studentForm.birthDate}
@@ -97,8 +107,11 @@ export function PersonalTab({
               />
             </div>
             <div>
-              <label className={LABEL_CLASS}>Sexo</label>
+              <label htmlFor="edit-student-gender" className={LABEL_CLASS}>
+                Sexo
+              </label>
               <select
+                id="edit-student-gender"
                 value={studentForm.gender}
                 onChange={(e) =>
                   onChange((prev) => prev && { ...prev, gender: e.target.value as Gender })
@@ -116,8 +129,11 @@ export function PersonalTab({
 
           <div className="grid gap-3 border-t border-mk-hairline pt-4 sm:grid-cols-3 dark:border-white/10">
             <div>
-              <label className={LABEL_CLASS}>Contato de emergência</label>
+              <label htmlFor="edit-student-emergency-name" className={LABEL_CLASS}>
+                Contato de emergência
+              </label>
               <input
+                id="edit-student-emergency-name"
                 type="text"
                 required
                 value={studentForm.emergencyContact.fullName}
@@ -137,8 +153,11 @@ export function PersonalTab({
               />
             </div>
             <div>
-              <label className={LABEL_CLASS}>Parentesco</label>
+              <label htmlFor="edit-student-emergency-relationship" className={LABEL_CLASS}>
+                Parentesco
+              </label>
               <input
+                id="edit-student-emergency-relationship"
                 type="text"
                 required
                 value={studentForm.emergencyContact.relationship}
@@ -158,8 +177,11 @@ export function PersonalTab({
               />
             </div>
             <div>
-              <label className={LABEL_CLASS}>Telefone emergência</label>
+              <label htmlFor="edit-student-emergency-phone" className={LABEL_CLASS}>
+                Telefone emergência
+              </label>
               <input
+                id="edit-student-emergency-phone"
                 type="tel"
                 required
                 value={studentForm.emergencyContact.phone}

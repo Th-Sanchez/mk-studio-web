@@ -30,8 +30,11 @@ export function Step4PhysicalActivity({ form, setForm }: StepProps) {
 
       {form.physicalActivityHistory.practicedWeightTraining && (
         <div>
-          <label className={LABEL_CLASS}>Há quanto tempo pratica ou praticou musculação?</label>
+          <label htmlFor="reg-weight-training-duration" className={LABEL_CLASS}>
+            Há quanto tempo pratica ou praticou musculação?
+          </label>
           <input
+            id="reg-weight-training-duration"
             type="text"
             value={form.physicalActivityHistory.weightTrainingDuration ?? ''}
             onChange={(e) =>
@@ -71,8 +74,11 @@ export function Step4PhysicalActivity({ form, setForm }: StepProps) {
       {form.physicalActivityHistory.currentlyActive ? (
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className={LABEL_CLASS}>Qual atividade pratica?</label>
+            <label htmlFor="reg-current-activity" className={LABEL_CLASS}>
+              Qual atividade pratica?
+            </label>
             <input
+              id="reg-current-activity"
               type="text"
               value={form.physicalActivityHistory.currentActivity ?? ''}
               onChange={(e) =>
@@ -90,8 +96,11 @@ export function Step4PhysicalActivity({ form, setForm }: StepProps) {
           </div>
 
           <div>
-            <label className={LABEL_CLASS}>Quantas vezes por semana?</label>
+            <label htmlFor="reg-current-weekly-frequency" className={LABEL_CLASS}>
+              Quantas vezes por semana?
+            </label>
             <select
+              id="reg-current-weekly-frequency"
               value={form.physicalActivityHistory.currentWeeklyFrequency ?? 3}
               onChange={(e) =>
                 setForm((prev) => ({
@@ -114,8 +123,11 @@ export function Step4PhysicalActivity({ form, setForm }: StepProps) {
         </div>
       ) : (
         <div>
-          <label className={LABEL_CLASS}>Quanto tempo está sem treinar?</label>
+          <label htmlFor="reg-time-inactive" className={LABEL_CLASS}>
+            Quanto tempo está sem treinar?
+          </label>
           <input
+            id="reg-time-inactive"
             type="text"
             value={form.physicalActivityHistory.timeInactive ?? ''}
             onChange={(e) =>

@@ -25,7 +25,11 @@ export function ThemeToggle() {
       aria-label={isDark ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
       className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-mk-hairline bg-white text-black transition hover:border-mk-gold hover:text-mk-gold-text dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:hover:border-mk-gold dark:hover:text-mk-gold"
     >
-      {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+      {isDark ? (
+        <Sun className="h-4 w-4" aria-hidden="true" />
+      ) : (
+        <Moon className="h-4 w-4" aria-hidden="true" />
+      )}
     </button>
   )
 }

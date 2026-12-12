@@ -183,7 +183,7 @@ export function StudentsListPage() {
         </div>
 
         {/* Filter chips */}
-        <div className="flex flex-wrap gap-2">
+        <div role="group" aria-label="Filtrar alunos por status" className="flex flex-wrap gap-2">
           {(
             [
               { value: '', label: 'Todos', count: summary?.total },
@@ -197,6 +197,7 @@ export function StudentsListPage() {
               <button
                 key={tab.label}
                 type="button"
+                aria-pressed={active}
                 onClick={() => {
                   setStatusFilter(tab.value)
                   setOnlyHealthAlerts(false)
@@ -226,6 +227,7 @@ export function StudentsListPage() {
 
           <button
             type="button"
+            aria-pressed={onlyHealthAlerts}
             onClick={() => {
               setOnlyHealthAlerts((prev) => !prev)
               setPage(0)
@@ -254,9 +256,14 @@ export function StudentsListPage() {
 
         {/* Search */}
         <div className="relative mt-4">
-          <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-mk-stone dark:text-mk-stone-dark" />
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-mk-stone dark:text-mk-stone-dark"
+          />
           <input
-            type="text"
+            id="students-search"
+            type="search"
+            aria-label="Buscar aluno por nome ou WhatsApp"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Buscar aluno por nome ou WhatsApp..."
@@ -267,7 +274,10 @@ export function StudentsListPage() {
         {/* List content */}
         <div className="mt-5">
           {error && (
-            <div className="rounded-[4px] border border-rose-300 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200">
+            <div
+              role="alert"
+              className="rounded-[4px] border border-rose-300 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200"
+            >
               {error}
             </div>
           )}
@@ -417,7 +427,7 @@ export function StudentsListPage() {
           )}
         </div>
 
-        <p className="mt-10 text-center text-[10px] font-semibold uppercase tracking-[0.22em] text-mk-stone/80 dark:text-mk-stone-dark/70">
+        <p className="mt-10 text-center text-[10px] font-semibold uppercase tracking-[0.22em] text-mk-stone dark:text-mk-stone-dark">
           MK STUDIO • Piracaia — SP
         </p>
       </main>
@@ -429,8 +439,12 @@ export function StudentsListPage() {
       />
 
       {toast && (
-        <div className="fixed inset-x-4 bottom-6 z-50 mx-auto flex max-w-sm items-center gap-2.5 rounded-[4px] bg-black px-4 py-3 text-white shadow-2xl dark:border dark:border-mk-gold/40 dark:bg-mk-charcoal">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-mk-gold" />
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-x-4 bottom-6 z-50 mx-auto flex max-w-sm items-center gap-2.5 rounded-[4px] bg-black px-4 py-3 text-white shadow-2xl dark:border dark:border-mk-gold/40 dark:bg-mk-charcoal"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-mk-gold" aria-hidden="true" />
           <span className="text-xs font-semibold tracking-wide">{toast}</span>
         </div>
       )}

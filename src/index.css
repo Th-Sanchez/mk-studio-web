@@ -8,7 +8,7 @@
 
   --color-mk-gold: #dda422;
   --color-mk-gold-hover: #c9921b;
-  --color-mk-gold-text: #9a6f0c;
+  --color-mk-gold-text: #825b07;
   --color-mk-alabaster: #faf8f4;
   --color-mk-hairline: #e7e2d8;
   --color-mk-obsidian: #000000;
@@ -28,5 +28,15 @@
   h2,
   .font-editorial {
     font-family: var(--font-serif);
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:not([tabindex="-1"]):focus-visible {
+    outline: 2px solid var(--color-mk-gold);
+    outline-offset: 2px;
   }
 }

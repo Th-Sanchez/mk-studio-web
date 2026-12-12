@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { AlertCircle, KeyRound, Loader2, X } from 'lucide-react'
 import { ApiError } from '../services/api'
 import { changeAdminPassword } from '../services/authService'
@@ -18,6 +18,26 @@ function ChangePasswordModalContent({
   const [confirmPassword, setConfirmPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const currentPasswordInputRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
+    currentPasswordInputRef.current?.focus()
+    return () => {
+      previouslyFocused?.focus()
+    }
+  }, [])
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !submitting) {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onClose, submitting])
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -62,6 +82,11 @@ function ChangePasswordModalContent({
       role="dialog"
       aria-modal="true"
       aria-labelledby="change-password-title"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !submitting) {
+          onClose()
+        }
+      }}
     >
       <div className="w-full max-w-md rounded-[4px] border border-mk-hairline bg-white p-6 shadow-2xl dark:border-white/15 dark:bg-mk-charcoal">
         <div className="flex items-start justify-between gap-3">
@@ -90,8 +115,11 @@ function ChangePasswordModalContent({
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
           {error && (
-            <div className="flex items-start gap-2 rounded-[4px] border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-[4px] border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{error}</span>
             </div>
           )}
@@ -104,6 +132,7 @@ function ChangePasswordModalContent({
               Senha atual
             </label>
             <input
+              ref={currentPasswordInputRef}
               id="modal-current-password"
               type="password"
               required

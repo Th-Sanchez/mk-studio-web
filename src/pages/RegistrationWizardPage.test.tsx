@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -178,5 +178,116 @@ describe('RegistrationWizardPage', () => {
     })
 
     expect(await screen.findByText('Cadastro enviado com sucesso')).toBeInTheDocument()
+  })
+
+  it('associa rótulos htmlFor/id, aria-pressed, aria-expanded e progressbar nas etapas', async () => {
+    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(makeValidDraft()))
+
+    const user = userEvent.setup()
+    renderWizard()
+
+    expect(screen.getByRole('progressbar', { name: /progresso do cadastro/i })).toHaveAttribute(
+      'aria-valuenow',
+      '1',
+    )
+
+    // Etapa 1: todos os inputs resolvidos via label
+    expect(screen.getByLabelText(/nome completo/i)).toHaveValue('Maria Silva')
+    expect(screen.getByLabelText(/data de nascimento/i)).toHaveValue('1995-05-10')
+    expect(screen.getByLabelText(/^idade$/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^sexo/i)).toHaveValue('FEMALE')
+    expect(screen.getByLabelText(/telefone \/ whatsapp/i)).toHaveValue('(11) 98765-4321')
+    expect(screen.getByLabelText(/e-mail/i)).toHaveValue('maria@exemplo.com')
+    expect(screen.getByLabelText(/^cep/i)).toHaveValue('12970-000')
+    expect(screen.getByLabelText(/endereço \(rua \/ avenida\)/i)).toHaveValue('Rua Principal')
+    expect(screen.getByLabelText(/^número/i)).toHaveValue('100')
+    expect(screen.getByLabelText(/complemento/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^bairro/i)).toHaveValue('Centro')
+    expect(screen.getByLabelText(/^cidade/i)).toHaveValue('Piracaia')
+    expect(screen.getByLabelText(/estado \(uf\)/i)).toHaveValue('SP')
+    await user.click(screen.getByRole('button', { name: /próximo/i }))
+
+    // Etapa 2: contato de emergência via label
+    expect(screen.getByLabelText(/nome completo do contato de emergência/i)).toHaveValue(
+      'João Silva',
+    )
+    expect(screen.getByLabelText(/grau de parentesco/i)).toHaveValue('Cônjuge')
+    expect(screen.getByLabelText(/telefone para contato/i)).toHaveValue('(11) 3333-4444')
+    await user.click(screen.getByRole('button', { name: /próximo/i }))
+
+    // Etapa 3: YesNoField com role="group" + aria-pressed + input condicional e selects via label
+    const smokesGroup = screen.getByRole('group', { name: /você fuma\?/i })
+    expect(within(smokesGroup).getByRole('button', { name: 'Não' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await user.click(within(smokesGroup).getByRole('button', { name: 'Sim' }))
+    expect(within(smokesGroup).getByRole('button', { name: 'Sim' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+
+    const heartGroup = screen.getByRole('group', {
+      name: /você possui algum problema cardíaco\?/i,
+    })
+    await user.click(within(heartGroup).getByRole('button', { name: 'Sim' }))
+    expect(
+      screen.getByLabelText(/detalhes sobre: você possui algum problema cardíaco\?/i),
+    ).toBeInTheDocument()
+
+    expect(screen.getByLabelText(/outro histórico familiar relevante/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/qualidade de sono/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/horas de sono \/ noite/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/nível de estresse/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /próximo/i }))
+
+    // Etapa 4: campos condicionais por label
+    expect(screen.getByLabelText(/quanto tempo está sem treinar/i)).toBeInTheDocument()
+    const activeGroup = screen.getByRole('group', {
+      name: /atualmente pratica alguma atividade física\?/i,
+    })
+    await user.click(within(activeGroup).getByRole('button', { name: 'Sim' }))
+    expect(screen.getByLabelText(/qual atividade pratica/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/quantas vezes por semana/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /próximo/i }))
+
+    // Etapa 5: grupos de objetivos e frequência com aria-pressed + text inputs via label
+    const goalGroup = screen.getByRole('group', { name: /qual é seu principal objetivo/i })
+    const weightLossBtn = within(goalGroup).getByRole('button', { name: /emagrecimento/i })
+    await user.click(weightLossBtn)
+    expect(weightLossBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText(/objetivo secundário/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/região do corpo com maior atenção/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/disponibilidade semanal para treinar/i)).toBeInTheDocument()
+
+    const freqGroup = screen.getByRole('group', {
+      name: /quantas vezes por semana pretende treinar/i,
+    })
+    await user.click(within(freqGroup).getByRole('button', { name: '4x' }))
+    expect(within(freqGroup).getByRole('button', { name: '4x' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await user.click(screen.getByRole('button', { name: /próximo/i }))
+
+    // Etapa 6: medidas + accordion aria-expanded
+    expect(screen.getByLabelText(/peso atual/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/altura/i)).toBeInTheDocument()
+    const toggleBtn = screen.getByRole('button', { name: /medidas complementares/i })
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false')
+    await user.click(toggleBtn)
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByLabelText(/percentual de gordura/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/massa muscular/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/pressão arterial/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/fc em repouso/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /próximo/i }))
+
+    // Etapa 7: assinante, data e canvas acessível
+    expect(
+      screen.getByLabelText(/nome completo do aluno \(ou responsável legal\)/i),
+    ).toHaveValue('Maria Silva')
+    expect(screen.getByLabelText(/data do preenchimento/i)).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /assinatura do aluno/i })).toBeInTheDocument()
   })
 })

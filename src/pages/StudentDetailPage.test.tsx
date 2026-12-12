@@ -141,19 +141,19 @@ describe('StudentDetailPage', () => {
     expect(screen.getByText('Problema articular: Joelho direito')).toBeInTheDocument()
     expect(screen.getByText('6. Informações Físicas e Avaliação')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /histórico médico/i }))
+    await user.click(screen.getByRole('tab', { name: /histórico médico/i }))
     expect(screen.getByText('Condições atuais')).toBeInTheDocument()
     expect(screen.getByText('Detalhe: Joelho direito')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /atividade & objetivos/i }))
+    await user.click(screen.getByRole('tab', { name: /atividade & objetivos/i }))
     expect(screen.getByText('4. Histórico de atividade física')).toBeInTheDocument()
     expect(screen.getByText('5. Objetivos e expectativas')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /cadastro & emergência/i }))
+    await user.click(screen.getByRole('tab', { name: /cadastro & emergência/i }))
     expect(screen.getByText('Dados Pessoais, Endereço e Emergência')).toBeInTheDocument()
     expect(screen.getByText(/Piracaia\/SP/)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /termo & assinatura/i }))
+    await user.click(screen.getByRole('tab', { name: /termo & assinatura/i }))
     expect(screen.getByText('Termo de Responsabilidade, LGPD e Assinatura')).toBeInTheDocument()
     expect(screen.getByAltText('Assinatura de Maria Silva')).toBeInTheDocument()
   })
@@ -214,10 +214,10 @@ describe('StudentDetailPage', () => {
       expect(statusSpy).toHaveBeenCalledWith(detail.id, 'ACTIVE')
     })
 
-    await user.click(screen.getByRole('button', { name: /cadastro & emergência/i }))
+    await user.click(screen.getByRole('tab', { name: /cadastro & emergência/i }))
     await user.click(screen.getByRole('button', { name: /editar/i }))
 
-    const nameInput = screen.getByDisplayValue('Maria Silva')
+    const nameInput = screen.getByLabelText(/nome completo/i)
     await user.clear(nameInput)
     await user.type(nameInput, 'Maria Souza')
     await user.click(screen.getByRole('button', { name: /salvar alterações/i }))
@@ -366,7 +366,7 @@ describe('StudentDetailPage', () => {
     renderDetail(detail.id)
 
     await screen.findByText('Maria Silva')
-    await user.click(screen.getByRole('button', { name: /termo & assinatura/i }))
+    await user.click(screen.getByRole('tab', { name: /termo & assinatura/i }))
     await user.click(screen.getByRole('button', { name: /exportar dados do titular em json/i }))
 
     await waitFor(() => {
@@ -376,5 +376,55 @@ describe('StudentDetailPage', () => {
       expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:mock-json')
       expect(screen.getByText('Dados do titular exportados (JSON)')).toBeInTheDocument()
     })
+  })
+
+  it('permite navegar pelas abas via teclado e associa rótulos em PersonalTab', async () => {
+    const detail = makeStudentDetail()
+    vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
+    vi.spyOn(studentService, 'fetchStudentAnamnesisHistory').mockResolvedValue([
+      makeHistoryItem(detail),
+    ])
+
+    const user = userEvent.setup()
+    renderDetail(detail.id)
+
+    await screen.findByText('Maria Silva')
+
+    expect(screen.getByRole('button', { name: /^Novo$/i })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /^Ativo$/i })).toHaveAttribute('aria-pressed', 'false')
+
+    const assessmentTab = screen.getByRole('tab', { name: /avaliação & notas/i })
+    const medicalTab = screen.getByRole('tab', { name: /histórico médico/i })
+    const consentTab = screen.getByRole('tab', { name: /termo & assinatura/i })
+
+    expect(assessmentTab).toHaveAttribute('aria-selected', 'true')
+
+    assessmentTab.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(medicalTab).toHaveAttribute('aria-selected', 'true')
+    expect(medicalTab).toHaveFocus()
+    expect(screen.getByRole('tabpanel', { name: /histórico médico/i })).toBeInTheDocument()
+
+    await user.keyboard('{End}')
+    expect(consentTab).toHaveAttribute('aria-selected', 'true')
+    expect(consentTab).toHaveFocus()
+
+    await user.keyboard('{Home}')
+    expect(assessmentTab).toHaveAttribute('aria-selected', 'true')
+    expect(assessmentTab).toHaveFocus()
+
+    await user.click(screen.getByRole('tab', { name: /cadastro & emergência/i }))
+    const editButton = screen.getByRole('button', { name: /editar/i })
+    expect(editButton).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(editButton)
+    expect(screen.getByRole('button', { name: /cancelar/i })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByLabelText(/nome completo/i)).toHaveValue('Maria Silva')
+    expect(screen.getByLabelText(/^whatsapp$/i)).toHaveValue('(11) 98765-4321')
+    expect(screen.getByLabelText(/data de nascimento/i)).toHaveValue('1995-05-10')
+    expect(screen.getByLabelText(/^sexo$/i)).toHaveValue('FEMALE')
+    expect(screen.getByLabelText(/contato de emergência/i)).toHaveValue('João Silva')
+    expect(screen.getByLabelText(/parentesco/i)).toHaveValue('Cônjuge')
+    expect(screen.getByLabelText(/telefone emergência/i)).toHaveValue('(11) 3333-4444')
   })
 })

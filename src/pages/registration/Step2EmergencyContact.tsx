@@ -16,8 +16,11 @@ export function Step2EmergencyContact({ form, setForm }: StepProps) {
       </p>
 
       <div>
-        <label className={LABEL_CLASS}>Nome completo do contato de emergência *</label>
+        <label htmlFor="reg-emergency-name" className={LABEL_CLASS}>
+          Nome completo do contato de emergência *
+        </label>
         <input
+          id="reg-emergency-name"
           type="text"
           value={form.emergencyContact.fullName}
           onChange={(e) =>
@@ -33,8 +36,11 @@ export function Step2EmergencyContact({ form, setForm }: StepProps) {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label className={LABEL_CLASS}>Grau de parentesco *</label>
+          <label htmlFor="reg-emergency-relationship" className={LABEL_CLASS}>
+            Grau de parentesco *
+          </label>
           <input
+            id="reg-emergency-relationship"
             type="text"
             value={form.emergencyContact.relationship}
             onChange={(e) =>
@@ -52,8 +58,11 @@ export function Step2EmergencyContact({ form, setForm }: StepProps) {
         </div>
 
         <div>
-          <label className={LABEL_CLASS}>Telefone para contato *</label>
+          <label htmlFor="reg-emergency-phone" className={LABEL_CLASS}>
+            Telefone para contato *
+          </label>
           <input
+            id="reg-emergency-phone"
             type="tel"
             inputMode="tel"
             value={form.emergencyContact.phone}

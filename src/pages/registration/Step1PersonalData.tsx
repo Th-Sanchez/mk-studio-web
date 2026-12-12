@@ -26,9 +26,13 @@ export function Step1PersonalData({
   return (
     <div className="mt-5 space-y-4">
       <div>
-        <label className={LABEL_CLASS}>Nome completo *</label>
+        <label htmlFor="reg-full-name" className={LABEL_CLASS}>
+          Nome completo *
+        </label>
         <input
+          id="reg-full-name"
           type="text"
+          autoComplete="name"
           value={form.personalData.fullName}
           onChange={(e) =>
             setForm((prev) => ({
@@ -43,9 +47,13 @@ export function Step1PersonalData({
 
       <div className="grid gap-4 sm:grid-cols-3">
         <div>
-          <label className={LABEL_CLASS}>Data de nascimento *</label>
+          <label htmlFor="reg-birth-date" className={LABEL_CLASS}>
+            Data de nascimento *
+          </label>
           <input
+            id="reg-birth-date"
             type="date"
+            autoComplete="bday"
             value={form.personalData.birthDate}
             onChange={(e) =>
               setForm((prev) => ({
@@ -58,8 +66,11 @@ export function Step1PersonalData({
         </div>
 
         <div>
-          <label className={LABEL_CLASS}>Idade</label>
+          <label htmlFor="reg-age" className={LABEL_CLASS}>
+            Idade
+          </label>
           <input
+            id="reg-age"
             type="text"
             readOnly
             value={computedAge !== null ? `${computedAge} anos` : 'Automática'}
@@ -68,8 +79,11 @@ export function Step1PersonalData({
         </div>
 
         <div>
-          <label className={LABEL_CLASS}>Sexo *</label>
+          <label htmlFor="reg-gender" className={LABEL_CLASS}>
+            Sexo *
+          </label>
           <select
+            id="reg-gender"
             value={form.personalData.gender}
             onChange={(e) =>
               setForm((prev) => ({
@@ -90,10 +104,14 @@ export function Step1PersonalData({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label className={LABEL_CLASS}>Telefone / WhatsApp *</label>
+          <label htmlFor="reg-phone" className={LABEL_CLASS}>
+            Telefone / WhatsApp *
+          </label>
           <input
+            id="reg-phone"
             type="tel"
             inputMode="tel"
+            autoComplete="tel"
             value={form.personalData.phone}
             onChange={(e) =>
               setForm((prev) => ({
@@ -107,9 +125,13 @@ export function Step1PersonalData({
         </div>
 
         <div>
-          <label className={LABEL_CLASS}>E-mail (opcional)</label>
+          <label htmlFor="reg-email" className={LABEL_CLASS}>
+            E-mail (opcional)
+          </label>
           <input
+            id="reg-email"
             type="email"
+            autoComplete="email"
             value={form.personalData.email ?? ''}
             onChange={(e) =>
               setForm((prev) => ({
@@ -133,17 +155,24 @@ export function Step1PersonalData({
 
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
-            <label className={LABEL_CLASS}>CEP *</label>
+            <label htmlFor="reg-zip-code" className={LABEL_CLASS}>
+              CEP *
+            </label>
             <div className="relative">
               <input
+                id="reg-zip-code"
                 type="text"
                 inputMode="numeric"
+                autoComplete="postal-code"
                 value={form.personalData.address.zipCode}
                 onChange={(e) => onZipCodeChange(e.target.value)}
                 placeholder="12970-000"
                 className={`${INPUT_CLASS} pr-9`}
               />
-              <div className="pointer-events-none absolute right-3 top-2.5 text-mk-stone dark:text-mk-stone-dark">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute right-3 top-2.5 text-mk-stone dark:text-mk-stone-dark"
+              >
                 {cepLoading ? (
                   <Loader2 className="h-4 w-4 animate-spin text-mk-gold" />
                 ) : (
@@ -154,9 +183,13 @@ export function Step1PersonalData({
           </div>
 
           <div className="sm:col-span-2">
-            <label className={LABEL_CLASS}>Endereço (Rua / Avenida) *</label>
+            <label htmlFor="reg-street" className={LABEL_CLASS}>
+              Endereço (Rua / Avenida) *
+            </label>
             <input
+              id="reg-street"
               type="text"
+              autoComplete="street-address"
               value={form.personalData.address.street}
               onChange={(e) =>
                 setForm((prev) => ({
@@ -175,8 +208,11 @@ export function Step1PersonalData({
 
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
           <div>
-            <label className={LABEL_CLASS}>Número *</label>
+            <label htmlFor="reg-number" className={LABEL_CLASS}>
+              Número *
+            </label>
             <input
+              id="reg-number"
               type="text"
               value={form.personalData.address.number}
               onChange={(e) =>
@@ -194,8 +230,11 @@ export function Step1PersonalData({
           </div>
 
           <div className="sm:col-span-2">
-            <label className={LABEL_CLASS}>Complemento (opcional)</label>
+            <label htmlFor="reg-complement" className={LABEL_CLASS}>
+              Complemento (opcional)
+            </label>
             <input
+              id="reg-complement"
               type="text"
               value={form.personalData.address.complement ?? ''}
               onChange={(e) =>
@@ -218,8 +257,11 @@ export function Step1PersonalData({
 
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
           <div>
-            <label className={LABEL_CLASS}>Bairro *</label>
+            <label htmlFor="reg-neighborhood" className={LABEL_CLASS}>
+              Bairro *
+            </label>
             <input
+              id="reg-neighborhood"
               type="text"
               value={form.personalData.address.neighborhood}
               onChange={(e) =>
@@ -236,9 +278,13 @@ export function Step1PersonalData({
           </div>
 
           <div>
-            <label className={LABEL_CLASS}>Cidade *</label>
+            <label htmlFor="reg-city" className={LABEL_CLASS}>
+              Cidade *
+            </label>
             <input
+              id="reg-city"
               type="text"
+              autoComplete="address-level2"
               value={form.personalData.address.city}
               onChange={(e) =>
                 setForm((prev) => ({
@@ -255,10 +301,14 @@ export function Step1PersonalData({
           </div>
 
           <div>
-            <label className={LABEL_CLASS}>Estado (UF) *</label>
+            <label htmlFor="reg-state" className={LABEL_CLASS}>
+              Estado (UF) *
+            </label>
             <input
+              id="reg-state"
               type="text"
               maxLength={2}
+              autoComplete="address-level1"
               value={form.personalData.address.state}
               onChange={(e) =>
                 setForm((prev) => ({

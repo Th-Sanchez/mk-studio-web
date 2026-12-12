@@ -117,7 +117,7 @@ test.describe('Fluxo principal MK Studio', () => {
     await expect(page.getByText('Ficha PDF exportada')).toBeVisible()
 
     // Exportação LGPD em JSON pela aba Termo & Assinatura
-    await page.getByRole('button', { name: /termo & assinatura/i }).click()
+    await page.getByRole('tab', { name: /termo & assinatura/i }).click()
     const [jsonDownload] = await Promise.all([
       page.waitForEvent('download'),
       page.getByRole('button', { name: /exportar dados do titular em json/i }).click(),

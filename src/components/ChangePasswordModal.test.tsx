@@ -53,4 +53,16 @@ describe('ChangePasswordModal', () => {
       expect(onClose).toHaveBeenCalledTimes(1)
     })
   })
+
+  it('foca o campo inicial ao abrir e fecha ao pressionar Escape', async () => {
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+
+    render(<ChangePasswordModal open={true} onClose={onClose} onSuccess={vi.fn()} />)
+
+    expect(screen.getByLabelText(/senha atual/i)).toHaveFocus()
+
+    await user.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
 })

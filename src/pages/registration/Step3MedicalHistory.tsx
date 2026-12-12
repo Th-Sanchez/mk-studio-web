@@ -137,8 +137,11 @@ export function Step3MedicalHistory({ form, setForm }: StepProps) {
           }
         />
         <div>
-          <label className={LABEL_CLASS}>Outro histórico familiar relevante (opcional)</label>
+          <label htmlFor="reg-family-other-history" className={LABEL_CLASS}>
+            Outro histórico familiar relevante (opcional)
+          </label>
           <input
+            id="reg-family-other-history"
             type="text"
             value={form.medicalHistory.familyHistory.otherRelevantHistory ?? ''}
             onChange={(e) =>
@@ -211,8 +214,11 @@ export function Step3MedicalHistory({ form, setForm }: StepProps) {
 
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
-            <label className={LABEL_CLASS}>Qualidade de sono *</label>
+            <label htmlFor="reg-sleep-quality" className={LABEL_CLASS}>
+              Qualidade de sono *
+            </label>
             <select
+              id="reg-sleep-quality"
               value={form.medicalHistory.lifestyleHabits.sleepQuality}
               onChange={(e) =>
                 setForm((prev) => ({
@@ -237,8 +243,11 @@ export function Step3MedicalHistory({ form, setForm }: StepProps) {
           </div>
 
           <div>
-            <label className={LABEL_CLASS}>Horas de sono / noite *</label>
+            <label htmlFor="reg-sleep-hours" className={LABEL_CLASS}>
+              Horas de sono / noite *
+            </label>
             <input
+              id="reg-sleep-hours"
               type="number"
               step="0.5"
               min={0}
@@ -261,8 +270,11 @@ export function Step3MedicalHistory({ form, setForm }: StepProps) {
           </div>
 
           <div>
-            <label className={LABEL_CLASS}>Nível de estresse *</label>
+            <label htmlFor="reg-stress-level" className={LABEL_CLASS}>
+              Nível de estresse *
+            </label>
             <select
+              id="reg-stress-level"
               value={form.medicalHistory.lifestyleHabits.stressLevel}
               onChange={(e) =>
                 setForm((prev) => ({
@@ -340,8 +352,11 @@ export function Step3MedicalHistory({ form, setForm }: StepProps) {
 
         {form.medicalHistory.medicationsAndCare.usesMedication && (
           <div>
-            <label className={LABEL_CLASS}>Quais medicamentos utiliza?</label>
+            <label htmlFor="reg-medications-list" className={LABEL_CLASS}>
+              Quais medicamentos utiliza?
+            </label>
             <input
+              id="reg-medications-list"
               type="text"
               value={form.medicalHistory.medicationsAndCare.medicationsList ?? ''}
               onChange={(e) =>
