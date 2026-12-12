@@ -1,0 +1,139 @@
+import { expect, test } from '@playwright/test'
+import { MOCK_TERMS, installMockApi, makeValidJwt } from './mockApi'
+
+test.describe('Fluxo principal MK Studio', () => {
+  test('fluxo completo: cadastro público, login, listagem, avaliação, status e download de PDF', async ({
+    page,
+  }) => {
+    await installMockApi(page)
+
+    // 1. Auto-cadastro público (/cadastro)
+    await page.goto('/cadastro')
+    await expect(page.getByText('1. Dados Pessoais')).toBeVisible()
+
+    await page.getByPlaceholder('Seu nome completo').fill('Maria Silva')
+    await page.locator('input[type="date"]').fill('1995-05-10')
+    await page.getByPlaceholder('(11) 99999-8888').fill('11987654321')
+    await page.getByPlaceholder('voce@email.com').fill('maria@exemplo.com')
+    await page.getByPlaceholder('12970-000').fill('12970000')
+    await expect(page.getByPlaceholder('Nome da rua')).toHaveValue('Rua das Flores')
+    await page.getByPlaceholder('123').fill('100')
+    await page.getByRole('button', { name: /próximo/i }).click()
+
+    // Etapa 2 — Contato de Emergência
+    await expect(page.getByText('2. Contato de Emergência')).toBeVisible()
+    await page.getByPlaceholder('Nome do familiar ou responsável').fill('João Silva')
+    await page.getByPlaceholder('Ex.: Mãe, Cônjuge, Irmão...').fill('Cônjuge')
+    await page.getByPlaceholder('(11) 98888-7777').fill('1133334444')
+    await page.getByRole('button', { name: /próximo/i }).click()
+
+    // Etapa 3 — Histórico Médico
+    await expect(page.getByText('3. Histórico Médico e Saúde')).toBeVisible()
+    await page.getByRole('button', { name: /próximo/i }).click()
+
+    // Etapa 4 — Atividade Física
+    await expect(page.getByText('4. Atividade Física')).toBeVisible()
+    await page.getByRole('button', { name: /próximo/i }).click()
+
+    // Etapa 5 — Objetivos
+    await expect(page.getByText('5. Objetivos e Expectativas')).toBeVisible()
+    await page.getByRole('button', { name: 'Hipertrofia muscular' }).click()
+    await page
+      .getByPlaceholder('Ex.: Segunda, quarta e sexta às 18h ou manhã cedo')
+      .fill('Seg, Qua e Sex às 18h')
+    await page.getByRole('button', { name: /próximo/i }).click()
+
+    // Etapa 6 — Informações Físicas
+    await expect(page.getByText('6. Informações Físicas')).toBeVisible()
+    await page.getByPlaceholder('Ex.: 72.5').fill('64.5')
+    await page.getByPlaceholder('Ex.: 175').fill('168')
+    await page.getByRole('button', { name: /próximo/i }).click()
+
+    // Etapa 7 — Termo, LGPD e Assinatura em canvas real
+    await expect(page.getByText('7. Termo, LGPD e Assinatura')).toBeVisible()
+    await expect(page.locator('input[type="text"]').first()).toHaveValue('Maria Silva')
+
+    await page.getByLabel(MOCK_TERMS.termsAcceptanceLabel).check()
+    await page.getByLabel(MOCK_TERMS.lgpdConsentLabel).check()
+
+    const canvas = page.locator('canvas')
+    await canvas.scrollIntoViewIfNeeded()
+    const box = await canvas.boundingBox()
+    expect(box).not.toBeNull()
+    await page.mouse.move(box!.x + 30, box!.y + 60)
+    await page.mouse.down()
+    await page.mouse.move(box!.x + 120, box!.y + 80, { steps: 5 })
+    await page.mouse.move(box!.x + 180, box!.y + 50, { steps: 5 })
+    await page.mouse.up()
+
+    await page.getByRole('button', { name: /finalizar cadastro/i }).click()
+    await expect(page.getByText('Cadastro enviado com sucesso')).toBeVisible()
+    await expect(page.getByText('Maria Silva')).toBeVisible()
+
+    // 2. Redirecionamento de rota protegida sem login -> /login
+    await page.goto('/alunos')
+    await expect(page).toHaveURL(/\/login$/)
+
+    // 3. Login do personal -> /alunos
+    await page.locator('#email').fill('personal@mkstudio.com')
+    await page.locator('#password').fill('senha123')
+    await page.getByRole('button', { name: /entrar no painel/i }).click()
+
+    await expect(page).toHaveURL(/\/alunos$/)
+    await expect(page.getByRole('link', { name: 'Maria Silva' })).toBeVisible()
+
+    // Busca e abre o dossiê do aluno (/alunos/:id)
+    await page.getByPlaceholder('Buscar aluno por nome ou WhatsApp...').fill('Maria')
+    await page.getByRole('link', { name: 'Maria Silva' }).click()
+    await expect(page).toHaveURL(/\/alunos\//)
+    await expect(page.getByRole('heading', { name: 'Maria Silva' })).toBeVisible()
+
+    // 4. Salva avaliação, altera status e exporta PDF
+    await page
+      .getByLabel(/observações do profissional responsável/i)
+      .fill('Foco em fortalecimento de core')
+    await page.getByRole('button', { name: /salvar avaliação/i }).click()
+    await expect(page.getByText('Avaliação salva com sucesso')).toBeVisible()
+
+    await page.getByRole('button', { name: /^Ativo$/i }).click()
+    await expect(page.getByText('Status alterado para Ativo')).toBeVisible()
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: /exportar ficha em pdf/i }).click(),
+    ])
+    expect(download.suggestedFilename()).toMatch(/\.pdf$/i)
+    await expect(page.getByText('Ficha PDF exportada')).toBeVisible()
+  })
+
+  test('login rejeita credenciais inválidas exibindo erro', async ({ page }) => {
+    await installMockApi(page)
+
+    await page.goto('/login')
+    await page.locator('#email').fill('personal@mkstudio.com')
+    await page.locator('#password').fill('senha-errada')
+    await page.getByRole('button', { name: /entrar no painel/i }).click()
+
+    await expect(page).toHaveURL(/\/login$/)
+    await expect(page.getByText('E-mail ou senha inválidos.')).toBeVisible()
+  })
+
+  test('resposta 401 autenticada desloga e redireciona para /login com aviso de sessão expirada', async ({
+    page,
+  }) => {
+    await installMockApi(page, { forceAdminUnauthorized: true })
+    const validToken = makeValidJwt()
+    await page.addInitScript((token) => {
+      localStorage.setItem('mk_studio_access_token', token)
+    }, validToken)
+
+    await page.goto('/alunos')
+    await expect(page).toHaveURL(/\/login$/)
+    await expect(
+      page.getByText('Sua sessão expirou. Entre novamente para continuar.'),
+    ).toBeVisible()
+
+    const storedToken = await page.evaluate(() => localStorage.getItem('mk_studio_access_token'))
+    expect(storedToken).toBeNull()
+  })
+})
