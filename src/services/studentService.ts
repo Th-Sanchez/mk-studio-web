@@ -1,4 +1,4 @@
-import { apiRequest } from './api'
+import { apiRequest, apiRequestBlob, type BlobResponse } from './api'
 import type {
   PagedResponse,
   PublicRegistrationPayload,
@@ -97,4 +97,8 @@ export function updateStudentStatus(id: string, status: StudentStatus): Promise<
 
 export function deleteStudent(id: string): Promise<void> {
   return apiRequest<void>(`/admin/students/${id}`, { method: 'DELETE' }, true)
+}
+
+export function exportStudentPdf(id: string): Promise<BlobResponse> {
+  return apiRequestBlob(`/admin/students/${id}/pdf`, {}, true)
 }

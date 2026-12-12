@@ -149,6 +149,75 @@ export async function apiRequest<T>(
   return data as T
 }
 
+export interface BlobResponse {
+  blob: Blob
+  filename: string | null
+}
+
+export function parseContentDispositionFilename(headerValue: string | null): string | null {
+  if (!headerValue) return null
+
+  const utf8Match = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(headerValue)
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim().replace(/^"|"$/g, ''))
+    } catch {
+      return utf8Match[1].trim().replace(/^"|"$/g, '')
+    }
+  }
+
+  const asciiMatch = /filename\s*=\s*"?([^";]+)"?/i.exec(headerValue)
+  return asciiMatch?.[1] ? asciiMatch[1].trim() : null
+}
+
+export async function apiRequestBlob(
+  path: string,
+  options: RequestInit = {},
+  authenticated = false,
+): Promise<BlobResponse> {
+  const headers = new Headers(options.headers)
+  if (authenticated) {
+    const token = getAccessToken()
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`)
+    }
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers,
+  })
+
+  if (!response.ok) {
+    if (authenticated && response.status === 401) {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
+    }
+    const isJson = response.headers.get('content-type')?.includes('application/json')
+    const data = isJson ? await response.json() : null
+    const retryAfterSeconds =
+      response.status === 429
+        ? parseRetryAfterSeconds(response.headers.get('Retry-After'))
+        : undefined
+    const message =
+      response.status === 429
+        ? retryAfterSeconds !== undefined
+          ? formatRateLimitMessage(retryAfterSeconds)
+          : data?.message || formatRateLimitMessage()
+        : data?.message || `Erro HTTP ${response.status}`
+    throw new ApiError({
+      status: response.status,
+      message,
+      fieldErrors: data?.fieldErrors,
+      retryAfterSeconds,
+    })
+  }
+
+  return {
+    blob: await response.blob(),
+    filename: parseContentDispositionFilename(response.headers.get('Content-Disposition')),
+  }
+}
+
 export interface HealthResponse {
   status: string
   service?: string

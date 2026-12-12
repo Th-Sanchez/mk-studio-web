@@ -192,4 +192,43 @@ describe('StudentDetailPage', () => {
       expect(screen.getByText('Maria Souza')).toBeInTheDocument()
     })
   })
+
+  it('exporta a ficha em PDF ao clicar no botão do cabeçalho', async () => {
+    const detail = makeStudentDetail()
+    vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
+    const exportSpy = vi.spyOn(studentService, 'exportStudentPdf').mockResolvedValue({
+      blob: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+      filename: 'anamnese-maria-silva-abc123.pdf',
+    })
+
+    const createObjectUrlSpy = vi.fn().mockReturnValue('blob:mock-pdf')
+    const revokeObjectUrlSpy = vi.fn()
+    Object.defineProperty(URL, 'createObjectURL', {
+      value: createObjectUrlSpy,
+      configurable: true,
+      writable: true,
+    })
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      value: revokeObjectUrlSpy,
+      configurable: true,
+      writable: true,
+    })
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined)
+
+    const user = userEvent.setup()
+    renderDetail(detail.id)
+
+    await screen.findByText('Maria Silva')
+    await user.click(screen.getByRole('button', { name: /exportar ficha em pdf/i }))
+
+    await waitFor(() => {
+      expect(exportSpy).toHaveBeenCalledWith(detail.id)
+      expect(createObjectUrlSpy).toHaveBeenCalledTimes(1)
+      expect(anchorClickSpy).toHaveBeenCalledTimes(1)
+      expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:mock-pdf')
+      expect(screen.getByText('Ficha PDF exportada')).toBeInTheDocument()
+    })
+  })
 })

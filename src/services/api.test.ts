@@ -3,9 +3,11 @@ import {
   ApiError,
   UNAUTHORIZED_EVENT,
   apiRequest,
+  apiRequestBlob,
   formatRateLimitMessage,
   getAccessToken,
   getValidAccessToken,
+  parseContentDispositionFilename,
   parseRetryAfterSeconds,
   setAccessToken,
 } from './api'
@@ -125,5 +127,57 @@ describe('apiRequest', () => {
       expect(apiErr.retryAfterSeconds).toBe(180)
       expect(apiErr.message).toContain('3 minutos')
     }
+  })
+})
+
+describe('parseContentDispositionFilename', () => {
+  it('extrai filename ASCII e UTF-8 do cabeçalho Content-Disposition', () => {
+    expect(parseContentDispositionFilename('attachment; filename="anamnese-maria.pdf"')).toBe(
+      'anamnese-maria.pdf',
+    )
+    expect(
+      parseContentDispositionFilename(
+        "attachment; filename=\"anamnese.pdf\"; filename*=UTF-8''anamnese-jo%C3%A3o.pdf",
+      ),
+    ).toBe('anamnese-joão.pdf')
+    expect(parseContentDispositionFilename(null)).toBeNull()
+  })
+})
+
+describe('apiRequestBlob', () => {
+  it('retorna blob e filename quando a resposta é bem-sucedida', async () => {
+    const pdfBlob = new Blob(['%PDF-1.4'], { type: 'application/pdf' })
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(pdfBlob, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': 'attachment; filename="anamnese-maria.pdf"',
+        },
+      }),
+    )
+
+    const result = await apiRequestBlob('/admin/students/123/pdf', {}, true)
+    expect(result.filename).toBe('anamnese-maria.pdf')
+    expect(result.blob.size).toBeGreaterThan(0)
+  })
+
+  it('dispara UNAUTHORIZED_EVENT em 401 autenticado', async () => {
+    const listener = vi.fn()
+    window.addEventListener(UNAUTHORIZED_EVENT, listener)
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ status: 401, message: 'Token expirado' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+
+    await expect(apiRequestBlob('/admin/students/123/pdf', {}, true)).rejects.toMatchObject({
+      status: 401,
+    })
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    window.removeEventListener(UNAUTHORIZED_EVENT, listener)
   })
 })

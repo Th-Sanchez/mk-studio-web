@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Contact,
   Dumbbell,
+  FileDown,
   FileSignature,
   Loader2,
   MessageCircle,
@@ -20,6 +21,7 @@ import { ThemeToggle } from '../components/ThemeToggle'
 import { ApiError } from '../services/api'
 import {
   deleteStudent,
+  exportStudentPdf,
   fetchStudentDetail,
   updateStudent,
   updateStudentAssessment,
@@ -75,6 +77,7 @@ export function StudentDetailPage() {
   const [savingStudent, setSavingStudent] = useState(false)
   const [updatingStatus, setUpdatingStatus] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [exportingPdf, setExportingPdf] = useState(false)
 
   const syncForms = useCallback((detail: StudentDetail) => {
     if (detail.latestAnamnesis) {
@@ -196,6 +199,31 @@ export function StudentDetailPage() {
     }
   }
 
+  async function handleExportPdf() {
+    if (!student) return
+    setExportingPdf(true)
+    setError(null)
+    try {
+      const { blob, filename } = await exportStudentPdf(student.id)
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = filename || `anamnese-${student.id.slice(0, 6)}.pdf`
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      URL.revokeObjectURL(url)
+      showToast('Ficha PDF exportada')
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        return
+      }
+      setError(err instanceof Error ? err.message : 'Erro ao exportar ficha em PDF.')
+    } finally {
+      setExportingPdf(false)
+    }
+  }
+
   async function handleDelete() {
     if (!student) return
     const confirmed = window.confirm(
@@ -263,6 +291,20 @@ export function StudentDetailPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportPdf}
+              disabled={exportingPdf}
+              aria-label="Exportar ficha em PDF"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-mk-hairline bg-white px-3 text-[11px] font-semibold uppercase tracking-wider text-black transition hover:border-black disabled:opacity-60 dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
+            >
+              {exportingPdf ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-mk-gold-text dark:text-mk-gold" />
+              ) : (
+                <FileDown className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" />
+              )}
+              <span className="hidden sm:inline">PDF</span>
+            </button>
             <a
               href={buildWhatsAppUrl(
                 student.phone,
