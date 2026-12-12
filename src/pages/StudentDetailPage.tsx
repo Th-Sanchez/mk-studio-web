@@ -53,6 +53,7 @@ import { ConsentTab } from './student-detail/ConsentTab'
 import type { DetailTab } from './student-detail/constants'
 import { MedicalTab } from './student-detail/MedicalTab'
 import { PersonalTab } from './student-detail/PersonalTab'
+import { PhysicalEvolutionSection } from './student-detail/PhysicalEvolutionSection'
 import { ReassessmentHistorySection } from './student-detail/ReassessmentHistorySection'
 
 export function StudentDetailPage() {
@@ -556,6 +557,7 @@ export function StudentDetailPage() {
               onSubmit={handleSaveAssessment}
               saving={savingAssessment}
             />
+            <PhysicalEvolutionSection history={anamnesisHistory} />
             <ReassessmentHistorySection
               currentAnamnesis={anamnesis}
               history={anamnesisHistory}

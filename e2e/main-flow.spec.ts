@@ -101,7 +101,10 @@ test.describe('Fluxo principal MK Studio', () => {
     await page.getByRole('button', { name: /registrar reavaliação/i }).click()
     await expect(page.getByText('Reavaliação registrada com sucesso')).toBeVisible()
     await expect(page.getByText('2 registros')).toBeVisible()
-    await expect(page.getByText('-1.7 kg')).toBeVisible()
+    await expect(page.getByText('-1.7 kg').first()).toBeVisible()
+    await expect(page.getByRole('img', { name: /gráfico de evolução de peso/i })).toBeVisible()
+    await page.getByRole('button', { name: /^IMC/i }).click()
+    await expect(page.getByRole('img', { name: /gráfico de evolução de imc/i })).toBeVisible()
 
     await page.getByRole('button', { name: /^Ativo$/i }).click()
     await expect(page.getByText('Status alterado para Ativo')).toBeVisible()
