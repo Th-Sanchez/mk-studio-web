@@ -146,9 +146,8 @@ describe('parseContentDispositionFilename', () => {
 
 describe('apiRequestBlob', () => {
   it('retorna blob e filename quando a resposta é bem-sucedida', async () => {
-    const pdfBlob = new Blob(['%PDF-1.4'], { type: 'application/pdf' })
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(pdfBlob, {
+      new Response('%PDF-1.4', {
         status: 200,
         headers: {
           'Content-Type': 'application/pdf',
