@@ -308,6 +308,27 @@ export async function installMockApi(
         })
       }
 
+      const exportMatch = /^\/admin\/students\/([^/]+)\/export$/.exec(path)
+      if (method === 'GET' && exportMatch) {
+        const student = students.get(exportMatch[1])
+        if (!student) {
+          return jsonResponse(route, 404, { status: 404, message: 'Aluno não encontrado.' })
+        }
+        return route.fulfill({
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json',
+            'Content-Disposition': 'attachment; filename="dados-titular-maria-silva.json"',
+            'Access-Control-Expose-Headers': 'Content-Disposition',
+          },
+          body: JSON.stringify({
+            schemaVersion: '1.0',
+            student: { id: student.id, fullName: student.fullName },
+            anamneses: anamnesisHistoryByStudent.get(student.id) ?? [],
+          }),
+        })
+      }
+
       const assessmentMatch = /^\/admin\/students\/([^/]+)\/anamnesis\/([^/]+)\/assessment$/.exec(
         path,
       )

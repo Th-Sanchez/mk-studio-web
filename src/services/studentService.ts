@@ -122,3 +122,7 @@ export function deleteStudent(id: string): Promise<void> {
 export function exportStudentPdf(id: string): Promise<BlobResponse> {
   return apiRequestBlob(`/admin/students/${id}/pdf`, {}, true)
 }
+
+export function exportStudentDataJson(id: string): Promise<BlobResponse> {
+  return apiRequestBlob(`/admin/students/${id}/export`, {}, true)
+}

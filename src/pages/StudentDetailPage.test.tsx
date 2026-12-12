@@ -334,4 +334,47 @@ describe('StudentDetailPage', () => {
       expect(screen.getByRole('img', { name: /gráfico de evolução de peso/i })).toBeInTheDocument()
     })
   })
+
+  it('exporta dados do titular em JSON pela aba Termo & Assinatura', async () => {
+    const detail = makeStudentDetail()
+    vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
+    vi.spyOn(studentService, 'fetchStudentAnamnesisHistory').mockResolvedValue([
+      makeHistoryItem(detail),
+    ])
+    const exportJsonSpy = vi.spyOn(studentService, 'exportStudentDataJson').mockResolvedValue({
+      blob: new Blob(['{"schemaVersion":"1.0"}'], { type: 'application/json' }),
+      filename: 'dados-titular-maria-silva-abc123.json',
+    })
+
+    const createObjectUrlSpy = vi.fn().mockReturnValue('blob:mock-json')
+    const revokeObjectUrlSpy = vi.fn()
+    Object.defineProperty(URL, 'createObjectURL', {
+      value: createObjectUrlSpy,
+      configurable: true,
+      writable: true,
+    })
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      value: revokeObjectUrlSpy,
+      configurable: true,
+      writable: true,
+    })
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined)
+
+    const user = userEvent.setup()
+    renderDetail(detail.id)
+
+    await screen.findByText('Maria Silva')
+    await user.click(screen.getByRole('button', { name: /termo & assinatura/i }))
+    await user.click(screen.getByRole('button', { name: /exportar dados do titular em json/i }))
+
+    await waitFor(() => {
+      expect(exportJsonSpy).toHaveBeenCalledWith(detail.id)
+      expect(createObjectUrlSpy).toHaveBeenCalledTimes(1)
+      expect(anchorClickSpy).toHaveBeenCalledTimes(1)
+      expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:mock-json')
+      expect(screen.getByText('Dados do titular exportados (JSON)')).toBeInTheDocument()
+    })
+  })
 })

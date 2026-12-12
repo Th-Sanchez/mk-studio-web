@@ -22,6 +22,7 @@ import { ApiError } from '../services/api'
 import {
   createStudentReassessment,
   deleteStudent,
+  exportStudentDataJson,
   exportStudentPdf,
   fetchStudentAnamnesisHistory,
   fetchStudentDetail,
@@ -86,6 +87,7 @@ export function StudentDetailPage() {
   const [updatingStatus, setUpdatingStatus] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [exportingPdf, setExportingPdf] = useState(false)
+  const [exportingDataJson, setExportingDataJson] = useState(false)
 
   const syncForms = useCallback((detail: StudentDetail) => {
     if (detail.latestAnamnesis) {
@@ -232,20 +234,24 @@ export function StudentDetailPage() {
     }
   }
 
+  function triggerBlobDownload(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = filename
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    URL.revokeObjectURL(url)
+  }
+
   async function handleExportPdf() {
     if (!student) return
     setExportingPdf(true)
     setError(null)
     try {
       const { blob, filename } = await exportStudentPdf(student.id)
-      const url = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = filename || `anamnese-${student.id.slice(0, 6)}.pdf`
-      document.body.appendChild(anchor)
-      anchor.click()
-      anchor.remove()
-      URL.revokeObjectURL(url)
+      triggerBlobDownload(blob, filename || `anamnese-${student.id.slice(0, 6)}.pdf`)
       showToast('Ficha PDF exportada')
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -254,6 +260,24 @@ export function StudentDetailPage() {
       setError(err instanceof Error ? err.message : 'Erro ao exportar ficha em PDF.')
     } finally {
       setExportingPdf(false)
+    }
+  }
+
+  async function handleExportDataJson() {
+    if (!student) return
+    setExportingDataJson(true)
+    setError(null)
+    try {
+      const { blob, filename } = await exportStudentDataJson(student.id)
+      triggerBlobDownload(blob, filename || `dados-titular-${student.id.slice(0, 6)}.json`)
+      showToast('Dados do titular exportados (JSON)')
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        return
+      }
+      setError(err instanceof Error ? err.message : 'Erro ao exportar dados do titular.')
+    } finally {
+      setExportingDataJson(false)
     }
   }
 
@@ -585,7 +609,13 @@ export function StudentDetailPage() {
           />
         )}
 
-        {activeTab === 'consent' && anamnesis && <ConsentTab anamnesis={anamnesis} />}
+        {activeTab === 'consent' && anamnesis && (
+          <ConsentTab
+            anamnesis={anamnesis}
+            onExportDataJson={handleExportDataJson}
+            exportingDataJson={exportingDataJson}
+          />
+        )}
 
         {anamnesis && (
           <section className="flex items-center justify-between rounded-[4px] bg-white p-4 shadow-[0_1px_6px_rgba(0,0,0,0.03)] dark:border dark:border-white/10 dark:bg-mk-charcoal">

@@ -115,6 +115,15 @@ test.describe('Fluxo principal MK Studio', () => {
     ])
     expect(download.suggestedFilename()).toMatch(/\.pdf$/i)
     await expect(page.getByText('Ficha PDF exportada')).toBeVisible()
+
+    // Exportação LGPD em JSON pela aba Termo & Assinatura
+    await page.getByRole('button', { name: /termo & assinatura/i }).click()
+    const [jsonDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: /exportar dados do titular em json/i }).click(),
+    ])
+    expect(jsonDownload.suggestedFilename()).toMatch(/\.json$/i)
+    await expect(page.getByText('Dados do titular exportados (JSON)')).toBeVisible()
   })
 
   test('login rejeita credenciais inválidas exibindo erro', async ({ page }) => {
