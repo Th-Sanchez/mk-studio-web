@@ -8,6 +8,7 @@ interface VercelHeaderRule {
 }
 
 interface VercelConfig {
+  ignoreCommand?: string
   headers?: VercelHeaderRule[]
   rewrites?: Array<{ source: string; destination: string }>
 }
@@ -19,6 +20,8 @@ describe('Security headers configuration', () => {
     const raw = readFileSync(resolve(projectRoot, 'vercel.json'), 'utf8')
     const config = JSON.parse(raw) as VercelConfig
 
+    expect(config.ignoreCommand).toContain('VERCEL_GIT_COMMIT_REF')
+    expect(config.ignoreCommand).toContain('main')
     expect(config.rewrites).toContainEqual({ source: '/(.*)', destination: '/index.html' })
     const catchAllRule = config.headers?.find((rule) => rule.source === '/(.*)')
     expect(catchAllRule).toBeDefined()
