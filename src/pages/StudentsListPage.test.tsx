@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -85,6 +85,42 @@ describe('StudentsListPage', () => {
           onlyHealthAlerts: true,
         }),
       )
+    })
+  })
+
+  it('exibe botão de instalação PWA ao receber beforeinstallprompt e aciona prompt()', async () => {
+    vi.spyOn(studentService, 'fetchStudentsSummary').mockResolvedValue(SUMMARY)
+    vi.spyOn(studentService, 'fetchStudents').mockResolvedValue(PAGE)
+
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter>
+        <StudentsListPage />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Maria Silva')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /instalar aplicativo/i })).not.toBeInTheDocument()
+
+    const promptSpy = vi.fn().mockResolvedValue(undefined)
+    const beforeInstallEvent = new Event('beforeinstallprompt', { cancelable: true }) as Event & {
+      prompt: () => Promise<void>
+      userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
+    }
+    beforeInstallEvent.prompt = promptSpy
+    beforeInstallEvent.userChoice = Promise.resolve({ outcome: 'accepted' })
+
+    act(() => {
+      window.dispatchEvent(beforeInstallEvent)
+    })
+
+    expect(beforeInstallEvent.defaultPrevented).toBe(true)
+    const installButton = screen.getByRole('button', { name: /instalar aplicativo/i })
+    await user.click(installButton)
+
+    await waitFor(() => {
+      expect(promptSpy).toHaveBeenCalledTimes(1)
+      expect(screen.queryByRole('button', { name: /instalar aplicativo/i })).not.toBeInTheDocument()
     })
   })
 })

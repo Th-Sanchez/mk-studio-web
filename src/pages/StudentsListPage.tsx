@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Download,
   KeyRound,
   Loader2,
   LogOut,
@@ -16,6 +17,7 @@ import {
 import { ChangePasswordModal } from '../components/ChangePasswordModal'
 import { StatusBadge } from '../components/StatusBadge'
 import { ThemeToggle } from '../components/ThemeToggle'
+import { usePwaInstall } from '../hooks/usePwaInstall'
 import { ApiError } from '../services/api'
 import { getStoredAdminUser, logoutAdmin } from '../services/authService'
 import { fetchStudents, fetchStudentsSummary } from '../services/studentService'
@@ -31,6 +33,7 @@ import { buildWhatsAppUrl, formatDateBR, formatPhone } from '../utils/formatters
 export function StudentsListPage() {
   const navigate = useNavigate()
   const adminUser = getStoredAdminUser()
+  const { canInstall, promptInstall } = usePwaInstall()
 
   const [summary, setSummary] = useState<StudentSummaryCounts | null>(null)
   const [data, setData] = useState<PagedResponse<StudentListItem> | null>(null)
@@ -128,6 +131,19 @@ export function StudentsListPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            {canInstall && (
+              <button
+                type="button"
+                onClick={() => void promptInstall()}
+                aria-label="Instalar aplicativo"
+                title="Instalar aplicativo"
+                className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-mk-hairline bg-white px-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-black transition hover:border-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
+              >
+                <Download className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" aria-hidden="true" />
+                <span className="hidden sm:inline">Instalar</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleCopyRegistrationLink}

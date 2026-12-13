@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" fill="#0E0E10" />
+  <rect x="192" y="168" width="128" height="4" rx="2" fill="#DDA422" />
+  <text
+    x="256"
+    y="286"
+    text-anchor="middle"
+    font-family="Georgia, 'Times New Roman', serif"
+    font-size="140"
+    font-weight="600"
+    letter-spacing="4"
+    fill="#F7F4EE"
+  >MK</text>
+  <rect x="192" y="324" width="128" height="4" rx="2" fill="#DDA422" />
+  <text
+    x="256"
+    y="364"
+    text-anchor="middle"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="22"
+    font-weight="700"
+    letter-spacing="8"
+    fill="#DDA422"
+  >STUDIO</text>
+</svg>
