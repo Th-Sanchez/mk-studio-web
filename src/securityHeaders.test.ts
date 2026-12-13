@@ -44,6 +44,7 @@ describe('Security headers configuration', () => {
     expect(csp).toContain('data:')
     expect(csp).toContain('https://*.onrender.com')
     expect(csp).toContain('https://viacep.com.br')
+    expect(csp).toContain('https://*.ingest.sentry.io')
   })
 
   it('remove script inline de index.html e referencia /theme-init.js para suportar script-src strict', () => {

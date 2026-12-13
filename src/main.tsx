@@ -1,13 +1,24 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import * as Sentry from '@sentry/react'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App'
+import { AppErrorFallback } from './components/AppErrorFallback'
+import { initSentry } from './services/sentry'
 import './index.css'
 
-createRoot(document.getElementById('root')!).render(
+initSentry()
+
+createRoot(document.getElementById('root')!, {
+  onUncaughtError: Sentry.reactErrorHandler(),
+  onCaughtError: Sentry.reactErrorHandler(),
+  onRecoverableError: Sentry.reactErrorHandler(),
+}).render(
   <StrictMode>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
+    <Sentry.ErrorBoundary fallback={({ resetError }) => <AppErrorFallback onReset={resetError} />}>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </Sentry.ErrorBoundary>
   </StrictMode>,
 )
