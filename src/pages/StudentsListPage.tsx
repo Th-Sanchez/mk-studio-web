@@ -12,6 +12,7 @@ import {
   LogOut,
   MessageCircle,
   Search,
+  UserCog,
   Users,
 } from 'lucide-react'
 import { ChangePasswordModal } from '../components/ChangePasswordModal'
@@ -19,7 +20,7 @@ import { StatusBadge } from '../components/StatusBadge'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { usePwaInstall } from '../hooks/usePwaInstall'
 import { ApiError } from '../services/api'
-import { getStoredAdminUser, logoutAdmin } from '../services/authService'
+import { getStoredAdminUser, isInstructorUser, logoutAdmin } from '../services/authService'
 import { fetchStudents, fetchStudentsSummary } from '../services/studentService'
 import {
   PRIMARY_GOAL_LABELS,
@@ -33,6 +34,7 @@ import { buildWhatsAppUrl, formatDateBR, formatPhone } from '../utils/formatters
 export function StudentsListPage() {
   const navigate = useNavigate()
   const adminUser = getStoredAdminUser()
+  const isInstructor = isInstructorUser(adminUser)
   const { canInstall, promptInstall } = usePwaInstall()
 
   const [summary, setSummary] = useState<StudentSummaryCounts | null>(null)
@@ -165,6 +167,18 @@ export function StudentsListPage() {
 
             <ThemeToggle />
 
+            {!isInstructor && (
+              <Link
+                to="/equipe"
+                title="Gestão da Equipe"
+                aria-label="Gestão da Equipe"
+                className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-mk-hairline bg-white px-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-black hover:border-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
+              >
+                <UserCog className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" />
+                <span className="hidden sm:inline">Equipe</span>
+              </Link>
+            )}
+
             <button
               type="button"
               onClick={() => setPasswordModalOpen(true)}
@@ -191,7 +205,7 @@ export function StudentsListPage() {
       <main className="mx-auto max-w-4xl px-4 pt-6">
         <div className="mb-5">
           <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-mk-gold-text dark:text-mk-gold">
-            Painel do Personal • Piracaia — SP
+            {isInstructor ? 'Painel do Instrutor • Piracaia — SP' : 'Painel do Personal • Piracaia — SP'}
           </p>
           <h2 className="mt-1 font-serif text-2xl font-semibold text-black sm:text-3xl dark:text-mk-ivory">
             Alunos Cadastrados

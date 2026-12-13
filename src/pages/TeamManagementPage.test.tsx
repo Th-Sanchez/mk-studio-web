@@ -1,0 +1,138 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as userService from '../services/userService'
+import type { TeamUser } from '../services/userService'
+import { ProtectedRoute } from '../components/ProtectedRoute'
+import { TeamManagementPage } from './TeamManagementPage'
+
+function buildFakeJwt(expOffsetSeconds = 3600): string {
+  const payload = btoa(
+    JSON.stringify({ exp: Math.floor(Date.now() / 1000) + expOffsetSeconds }),
+  )
+  return `header.${payload}.sig`
+}
+
+function makeUsers(): TeamUser[] {
+  return [
+    {
+      id: 'user-admin-1',
+      name: 'Personal MK',
+      email: 'admin@mkstudio.local',
+      role: 'ADMIN',
+      active: true,
+      createdAt: '2026-12-01T10:00:00Z',
+    },
+    {
+      id: 'user-inst-1',
+      name: 'Camila Instrutora',
+      email: 'camila@mkstudio.local',
+      role: 'INSTRUCTOR',
+      active: true,
+      createdAt: '2026-12-10T10:00:00Z',
+    },
+  ]
+}
+
+describe('TeamManagementPage', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    localStorage.clear()
+    localStorage.setItem('mk_studio_access_token', buildFakeJwt())
+    localStorage.setItem(
+      'mk_studio_admin_user',
+      JSON.stringify({
+        id: 'user-admin-1',
+        name: 'Personal MK',
+        email: 'admin@mkstudio.local',
+        role: 'ADMIN',
+      }),
+    )
+  })
+
+  it('lista membros, cadastra novo instrutor e altera status de um usuario', async () => {
+    const initialUsers = makeUsers()
+    vi.spyOn(userService, 'listTeamUsers').mockResolvedValue(initialUsers)
+    const createSpy = vi.spyOn(userService, 'createTeamUser').mockResolvedValue({
+      id: 'user-inst-2',
+      name: 'Lucas Treinador',
+      email: 'lucas@mkstudio.local',
+      role: 'INSTRUCTOR',
+      active: true,
+      createdAt: '2026-12-13T10:00:00Z',
+    })
+    const updateSpy = vi.spyOn(userService, 'updateTeamUser').mockResolvedValue({
+      ...initialUsers[1],
+      active: false,
+    })
+
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/equipe']}>
+        <Routes>
+          <Route path="/equipe" element={<TeamManagementPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Camila Instrutora')).toBeInTheDocument()
+    expect(screen.getByText('admin@mkstudio.local')).toBeInTheDocument()
+
+    // Admin nao pode alterar o proprio papel ou desativar a si mesmo
+    expect(screen.getByLabelText('Papel de Personal MK')).toBeDisabled()
+
+    await user.type(screen.getByLabelText(/nome completo/i), 'Lucas Treinador')
+    await user.type(screen.getByLabelText(/^e-mail$/i), 'lucas@mkstudio.local')
+    await user.type(screen.getByLabelText(/senha temporária/i), 'Lucas1234')
+    await user.click(screen.getByRole('button', { name: /adicionar membro/i }))
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith({
+        name: 'Lucas Treinador',
+        email: 'lucas@mkstudio.local',
+        password: 'Lucas1234',
+        role: 'INSTRUCTOR',
+      })
+      expect(screen.getByText('Lucas Treinador')).toBeInTheDocument()
+    })
+
+    const deactivateButtons = screen.getAllByRole('button', { name: /^desativar$/i })
+    await user.click(deactivateButtons[1])
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith('user-inst-1', { active: false })
+      expect(screen.getByText('Inativo')).toBeInTheDocument()
+    })
+  })
+
+  it('redireciona instrutor que tenta acessar /equipe para /alunos', async () => {
+    localStorage.setItem(
+      'mk_studio_admin_user',
+      JSON.stringify({
+        id: 'user-inst-1',
+        name: 'Camila Instrutora',
+        email: 'camila@mkstudio.local',
+        role: 'INSTRUCTOR',
+      }),
+    )
+
+    render(
+      <MemoryRouter initialEntries={['/equipe']}>
+        <Routes>
+          <Route
+            path="/equipe"
+            element={
+              <ProtectedRoute requireAdmin>
+                <TeamManagementPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/alunos" element={<div>Lista de Alunos</div>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Lista de Alunos')).toBeInTheDocument()
+  })
+})

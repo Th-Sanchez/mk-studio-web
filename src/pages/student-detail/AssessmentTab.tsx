@@ -12,6 +12,7 @@ interface AssessmentTabProps {
   onChange: Dispatch<SetStateAction<UpdateAssessmentPayload>>
   onSubmit: (e: FormEvent) => void
   saving: boolean
+  readOnly?: boolean
 }
 
 export function AssessmentTab({
@@ -20,6 +21,7 @@ export function AssessmentTab({
   onChange,
   onSubmit,
   saving,
+  readOnly = false,
 }: AssessmentTabProps) {
   const bmiValue =
     assessmentForm.weightKg && assessmentForm.heightCm && assessmentForm.heightCm > 0
@@ -71,7 +73,8 @@ export function AssessmentTab({
       )}
 
       <form onSubmit={onSubmit} className="space-y-4">
-        <div className="grid grid-cols-2 gap-3">
+        <fieldset disabled={readOnly} className="m-0 space-y-4 border-0 p-0">
+          <div className="grid grid-cols-2 gap-3">
           <div className="rounded-[4px] bg-mk-alabaster/70 p-2.5 transition-all focus-within:bg-white focus-within:ring-1 focus-within:ring-mk-gold dark:bg-mk-elevated dark:focus-within:bg-mk-charcoal">
             <div className="mb-1 flex items-center justify-between">
               <label
@@ -272,18 +275,21 @@ export function AssessmentTab({
             placeholder="Anote restrições de exercícios, postura, preferências de horário ou plano inicial..."
             className="w-full resize-y rounded-[4px] bg-mk-alabaster/70 p-3 text-xs leading-relaxed text-black transition-all placeholder:text-mk-stone/60 focus:bg-white focus:outline-none focus:ring-1 focus:ring-mk-gold dark:bg-mk-elevated dark:text-mk-ivory dark:placeholder:text-mk-stone-dark/60 dark:focus:bg-mk-charcoal"
           />
-        </div>
+          </div>
+        </fieldset>
 
-        <div className="pt-2">
-          <button
-            type="submit"
-            disabled={saving}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-[4px] bg-mk-gold text-xs font-bold uppercase tracking-[0.2em] text-black shadow-xs transition-all hover:bg-mk-gold-hover active:scale-[0.99] disabled:opacity-60"
-          >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            <span>{saving ? 'Salvando...' : 'Salvar Avaliação'}</span>
-          </button>
-        </div>
+        {!readOnly && (
+          <div className="pt-2">
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-[4px] bg-mk-gold text-xs font-bold uppercase tracking-[0.2em] text-black shadow-xs transition-all hover:bg-mk-gold-hover active:scale-[0.99] disabled:opacity-60"
+            >
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              <span>{saving ? 'Salvando...' : 'Salvar Avaliação'}</span>
+            </button>
+          </div>
+        )}
       </form>
     </section>
   )

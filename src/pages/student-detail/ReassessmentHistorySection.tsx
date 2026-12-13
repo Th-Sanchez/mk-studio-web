@@ -17,6 +17,7 @@ interface ReassessmentHistorySectionProps {
   history: AnamnesisHistoryItem[]
   onCreateReassessment: (payload: CreateReassessmentPayload) => Promise<void>
   creating: boolean
+  readOnly?: boolean
 }
 
 function buildInitialForm(current: AnamnesisDetail): CreateReassessmentPayload {
@@ -55,6 +56,7 @@ export function ReassessmentHistorySection({
   history,
   onCreateReassessment,
   creating,
+  readOnly = false,
 }: ReassessmentHistorySectionProps) {
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState<CreateReassessmentPayload>(() =>
@@ -130,23 +132,25 @@ export function ReassessmentHistorySection({
           </p>
         </div>
 
-        <button
-          type="button"
-          aria-expanded={showForm}
-          aria-controls="reassessment-form"
-          onClick={showForm ? handleCancelForm : handleOpenForm}
-          className={`inline-flex h-9 items-center gap-1.5 rounded-[4px] px-3 text-[11px] font-bold uppercase tracking-wider transition ${
-            showForm
-              ? 'border border-mk-hairline bg-white text-mk-stone hover:text-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-stone-dark dark:hover:text-mk-ivory'
-              : 'bg-black text-white hover:bg-mk-charcoal dark:bg-mk-gold dark:text-black dark:hover:bg-mk-gold-hover'
-          }`}
-        >
-          {showForm ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
-          <span>{showForm ? 'Cancelar' : 'Nova Reavaliação'}</span>
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            aria-expanded={showForm}
+            aria-controls="reassessment-form"
+            onClick={showForm ? handleCancelForm : handleOpenForm}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-[4px] px-3 text-[11px] font-bold uppercase tracking-wider transition ${
+              showForm
+                ? 'border border-mk-hairline bg-white text-mk-stone hover:text-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-stone-dark dark:hover:text-mk-ivory'
+                : 'bg-black text-white hover:bg-mk-charcoal dark:bg-mk-gold dark:text-black dark:hover:bg-mk-gold-hover'
+            }`}
+          >
+            {showForm ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+            <span>{showForm ? 'Cancelar' : 'Nova Reavaliação'}</span>
+          </button>
+        )}
       </div>
 
-      {showForm && (
+      {!readOnly && showForm && (
         <form
           id="reassessment-form"
           onSubmit={handleSubmit}

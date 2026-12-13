@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { ApiError } from '../services/api'
+import { getStoredAdminUser, isInstructorUser } from '../services/authService'
 import {
   createStudentReassessment,
   createStudentTrainingNote,
@@ -84,6 +85,7 @@ function sortTrainingNotes(items: TrainingNoteItem[]): TrainingNoteItem[] {
 export function StudentDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const isInstructor = isInstructorUser(getStoredAdminUser())
 
   const [student, setStudent] = useState<StudentDetail | null>(null)
   const [anamnesisHistory, setAnamnesisHistory] = useState<AnamnesisHistoryItem[]>([])
@@ -457,20 +459,22 @@ export function StudentDetailPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleExportPdf}
-              disabled={exportingPdf}
-              aria-label="Exportar ficha em PDF"
-              className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-mk-hairline bg-white px-3 text-[11px] font-semibold uppercase tracking-wider text-black transition hover:border-black disabled:opacity-60 dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
-            >
-              {exportingPdf ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-mk-gold-text dark:text-mk-gold" />
-              ) : (
-                <FileDown className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" />
-              )}
-              <span className="hidden sm:inline">PDF</span>
-            </button>
+            {!isInstructor && (
+              <button
+                type="button"
+                onClick={handleExportPdf}
+                disabled={exportingPdf}
+                aria-label="Exportar ficha em PDF"
+                className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-mk-hairline bg-white px-3 text-[11px] font-semibold uppercase tracking-wider text-black transition hover:border-black disabled:opacity-60 dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
+              >
+                {exportingPdf ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-mk-gold-text dark:text-mk-gold" />
+                ) : (
+                  <FileDown className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" />
+                )}
+                <span className="hidden sm:inline">PDF</span>
+              </button>
+            )}
             <a
               href={buildWhatsAppUrl(
                 student.phone,
@@ -585,51 +589,53 @@ export function StudentDetailPage() {
             </div>
           )}
 
-          <div className="-mx-5 -mb-5 bg-mk-alabaster/70 px-5 py-3 dark:bg-white/5">
-            <div className="mb-2 flex items-center justify-between">
-              <span
-                id="student-status-label"
-                className="text-[10px] font-bold uppercase tracking-[0.18em] text-mk-stone dark:text-mk-stone-dark"
+          {!isInstructor && (
+            <div className="-mx-5 -mb-5 bg-mk-alabaster/70 px-5 py-3 dark:bg-white/5">
+              <div className="mb-2 flex items-center justify-between">
+                <span
+                  id="student-status-label"
+                  className="text-[10px] font-bold uppercase tracking-[0.18em] text-mk-stone dark:text-mk-stone-dark"
+                >
+                  Status Cadastral
+                </span>
+                <span className="text-[9px] font-medium uppercase tracking-wider text-mk-gold-text dark:text-mk-gold">
+                  Atualizado {formatDateBR(student.updatedAt)}
+                </span>
+              </div>
+              <div
+                role="group"
+                aria-labelledby="student-status-label"
+                className="grid grid-cols-3 gap-1 rounded-[4px] bg-white p-1 shadow-xs dark:bg-mk-elevated"
               >
-                Status Cadastral
-              </span>
-              <span className="text-[9px] font-medium uppercase tracking-wider text-mk-gold-text dark:text-mk-gold">
-                Atualizado {formatDateBR(student.updatedAt)}
-              </span>
+                {(['NEW', 'ACTIVE', 'INACTIVE'] as StudentStatus[]).map((s) => {
+                  const isSelected = student.status === s
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      aria-pressed={isSelected}
+                      disabled={updatingStatus}
+                      onClick={() => handleStatusChange(s)}
+                      className={`flex items-center justify-center gap-1.5 rounded-[3px] py-1.5 text-[11px] uppercase tracking-wider transition-all ${
+                        isSelected
+                          ? 'bg-black font-bold text-white shadow-xs dark:bg-mk-gold dark:text-black'
+                          : 'font-medium text-mk-stone hover:text-black dark:text-mk-stone-dark dark:hover:text-mk-ivory'
+                      }`}
+                    >
+                      {isSelected && (
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            s === 'INACTIVE' ? 'bg-mk-stone' : 'bg-mk-gold dark:bg-black'
+                          }`}
+                        />
+                      )}
+                      {STATUS_LABELS[s]}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
-            <div
-              role="group"
-              aria-labelledby="student-status-label"
-              className="grid grid-cols-3 gap-1 rounded-[4px] bg-white p-1 shadow-xs dark:bg-mk-elevated"
-            >
-              {(['NEW', 'ACTIVE', 'INACTIVE'] as StudentStatus[]).map((s) => {
-                const isSelected = student.status === s
-                return (
-                  <button
-                    key={s}
-                    type="button"
-                    aria-pressed={isSelected}
-                    disabled={updatingStatus}
-                    onClick={() => handleStatusChange(s)}
-                    className={`flex items-center justify-center gap-1.5 rounded-[3px] py-1.5 text-[11px] uppercase tracking-wider transition-all ${
-                      isSelected
-                        ? 'bg-black font-bold text-white shadow-xs dark:bg-mk-gold dark:text-black'
-                        : 'font-medium text-mk-stone hover:text-black dark:text-mk-stone-dark dark:hover:text-mk-ivory'
-                    }`}
-                  >
-                    {isSelected && (
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          s === 'INACTIVE' ? 'bg-mk-stone' : 'bg-mk-gold dark:bg-black'
-                        }`}
-                      />
-                    )}
-                    {STATUS_LABELS[s]}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
+          )}
         </section>
 
         {anamnesis && anamnesis.healthAlerts.length > 0 && (
@@ -710,6 +716,7 @@ export function StudentDetailPage() {
                 onChange={setAssessmentForm}
                 onSubmit={handleSaveAssessment}
                 saving={savingAssessment}
+                readOnly={isInstructor}
               />
               <PhysicalEvolutionSection history={anamnesisHistory} />
               <ReassessmentHistorySection
@@ -717,6 +724,7 @@ export function StudentDetailPage() {
                 history={anamnesisHistory}
                 onCreateReassessment={handleCreateReassessment}
                 creating={creatingReassessment}
+                readOnly={isInstructor}
               />
             </>
           )}
@@ -729,6 +737,7 @@ export function StudentDetailPage() {
               onDeleteNote={handleDeleteTrainingNote}
               submitting={savingTrainingNote}
               deletingId={deletingTrainingNoteId}
+              allowDelete={!isInstructor}
             />
           )}
 
@@ -747,6 +756,7 @@ export function StudentDetailPage() {
               onChange={setStudentForm}
               onSubmit={handleSaveStudent}
               onDelete={handleDelete}
+              readOnly={isInstructor}
             />
           )}
 
@@ -755,6 +765,7 @@ export function StudentDetailPage() {
               anamnesis={anamnesis}
               onExportDataJson={handleExportDataJson}
               exportingDataJson={exportingDataJson}
+              allowExport={!isInstructor}
             />
           )}
         </div>

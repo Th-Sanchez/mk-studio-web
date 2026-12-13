@@ -16,6 +16,7 @@ interface TrainingNotesTabProps {
   onDeleteNote: (noteId: string) => Promise<void>
   submitting: boolean
   deletingId: string | null
+  allowDelete?: boolean
 }
 
 function getTodayIsoDate(): string {
@@ -46,6 +47,7 @@ export function TrainingNotesTab({
   onDeleteNote,
   submitting,
   deletingId,
+  allowDelete = true,
 }: TrainingNotesTabProps) {
   const [showForm, setShowForm] = useState(false)
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null)
@@ -359,37 +361,38 @@ export function TrainingNotesTab({
                       <span>Editar</span>
                     </button>
 
-                    {isConfirmingDelete ? (
-                      <>
+                    {allowDelete &&
+                      (isConfirmingDelete ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={() => {
+                              void onDeleteNote(note.id).finally(() => setConfirmDeleteId(null))
+                            }}
+                            className="inline-flex items-center gap-1 rounded-[3px] bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-rose-700 disabled:opacity-60"
+                          >
+                            {isDeleting ? 'Excluindo...' : 'Confirmar'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="inline-flex items-center rounded-[3px] border border-mk-hairline bg-white px-2 py-1 text-[11px] font-semibold text-mk-stone hover:text-black dark:border-white/15 dark:bg-mk-charcoal dark:text-mk-stone-dark"
+                          >
+                            Cancelar
+                          </button>
+                        </>
+                      ) : (
                         <button
                           type="button"
-                          disabled={isDeleting}
-                          onClick={() => {
-                            void onDeleteNote(note.id).finally(() => setConfirmDeleteId(null))
-                          }}
-                          className="inline-flex items-center gap-1 rounded-[3px] bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-rose-700 disabled:opacity-60"
+                          onClick={() => setConfirmDeleteId(note.id)}
+                          aria-label={`Excluir anotação ${note.title}`}
+                          className="inline-flex items-center gap-1 rounded-[3px] border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-50 dark:border-rose-800/50 dark:bg-mk-charcoal dark:text-rose-300 dark:hover:bg-rose-950/40"
                         >
-                          {isDeleting ? 'Excluindo...' : 'Confirmar'}
+                          <Trash2 className="h-3 w-3" aria-hidden="true" />
+                          <span>Excluir</span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="inline-flex items-center rounded-[3px] border border-mk-hairline bg-white px-2 py-1 text-[11px] font-semibold text-mk-stone hover:text-black dark:border-white/15 dark:bg-mk-charcoal dark:text-mk-stone-dark"
-                        >
-                          Cancelar
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(note.id)}
-                        aria-label={`Excluir anotação ${note.title}`}
-                        className="inline-flex items-center gap-1 rounded-[3px] border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-50 dark:border-rose-800/50 dark:bg-mk-charcoal dark:text-rose-300 dark:hover:bg-rose-950/40"
-                      >
-                        <Trash2 className="h-3 w-3" aria-hidden="true" />
-                        <span>Excluir</span>
-                      </button>
-                    )}
+                      ))}
                   </div>
                 </div>
 

@@ -19,6 +19,7 @@ interface PersonalTabProps {
   onChange: Dispatch<SetStateAction<UpdateStudentPayload | null>>
   onSubmit: (e: FormEvent) => void
   onDelete: () => void
+  readOnly?: boolean
 }
 
 export function PersonalTab({
@@ -31,6 +32,7 @@ export function PersonalTab({
   onChange,
   onSubmit,
   onDelete,
+  readOnly = false,
 }: PersonalTabProps) {
   return (
     <div className="rounded-[4px] bg-white p-5 shadow-[0_2px_14px_rgba(0,0,0,0.04)] dark:border dark:border-white/12 dark:bg-mk-charcoal">
@@ -38,27 +40,29 @@ export function PersonalTab({
         <h3 className="font-serif text-lg font-semibold text-black dark:text-mk-ivory">
           Dados Pessoais, Endereço e Emergência
         </h3>
-        <button
-          type="button"
-          aria-expanded={editing}
-          onClick={onToggleEdit}
-          className="inline-flex items-center gap-1.5 rounded-[4px] border border-mk-hairline px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-black hover:border-black dark:border-white/15 dark:text-mk-ivory dark:hover:border-mk-gold"
-        >
-          {editing ? (
-            <>
-              <X className="h-3.5 w-3.5" />
-              Cancelar
-            </>
-          ) : (
-            <>
-              <Pencil className="h-3.5 w-3.5" />
-              Editar
-            </>
-          )}
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            aria-expanded={editing}
+            onClick={onToggleEdit}
+            className="inline-flex items-center gap-1.5 rounded-[4px] border border-mk-hairline px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-black hover:border-black dark:border-white/15 dark:text-mk-ivory dark:hover:border-mk-gold"
+          >
+            {editing ? (
+              <>
+                <X className="h-3.5 w-3.5" />
+                Cancelar
+              </>
+            ) : (
+              <>
+                <Pencil className="h-3.5 w-3.5" />
+                Editar
+              </>
+            )}
+          </button>
+        )}
       </div>
 
-      {editing ? (
+      {!readOnly && editing ? (
         <form onSubmit={onSubmit} className="mt-4 space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
@@ -265,17 +269,19 @@ export function PersonalTab({
             </div>
           </div>
 
-          <div className="border-t border-mk-hairline pt-4 dark:border-white/10">
-            <button
-              type="button"
-              disabled={deleting}
-              onClick={onDelete}
-              className="inline-flex items-center gap-1.5 rounded-[4px] border border-rose-300 bg-white px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-rose-700 hover:bg-rose-50 disabled:opacity-60 dark:border-rose-800/60 dark:bg-transparent dark:text-rose-300 dark:hover:bg-rose-950/40"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              {deleting ? 'Excluindo...' : 'Excluir cadastro do aluno'}
-            </button>
-          </div>
+          {!readOnly && (
+            <div className="border-t border-mk-hairline pt-4 dark:border-white/10">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={onDelete}
+                className="inline-flex items-center gap-1.5 rounded-[4px] border border-rose-300 bg-white px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-rose-700 hover:bg-rose-50 disabled:opacity-60 dark:border-rose-800/60 dark:bg-transparent dark:text-rose-300 dark:hover:bg-rose-950/40"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {deleting ? 'Excluindo...' : 'Excluir cadastro do aluno'}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

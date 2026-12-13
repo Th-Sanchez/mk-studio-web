@@ -2,11 +2,22 @@ import { apiRequest, clearAccessToken, setAccessToken } from './api'
 
 const USER_STORAGE_KEY = 'mk_studio_admin_user'
 
+export type UserRole = 'ADMIN' | 'INSTRUCTOR'
+
+export const USER_ROLE_LABELS: Record<UserRole, string> = {
+  ADMIN: 'Administrador',
+  INSTRUCTOR: 'Instrutor',
+}
+
 export interface AuthenticatedUser {
   id: string
   name: string
   email: string
-  role: string
+  role: UserRole | string
+}
+
+export function isInstructorUser(user?: Pick<AuthenticatedUser, 'role'> | null): boolean {
+  return user?.role === 'INSTRUCTOR'
 }
 
 export interface LoginResponse {

@@ -8,12 +8,14 @@ interface ConsentTabProps {
   anamnesis: AnamnesisDetail
   onExportDataJson: () => void
   exportingDataJson: boolean
+  allowExport?: boolean
 }
 
 export function ConsentTab({
   anamnesis,
   onExportDataJson,
   exportingDataJson,
+  allowExport = true,
 }: ConsentTabProps) {
   return (
     <div className="space-y-4 rounded-[4px] bg-white p-5 shadow-[0_2px_14px_rgba(0,0,0,0.04)] dark:border dark:border-white/12 dark:bg-mk-charcoal">
@@ -61,35 +63,37 @@ export function ConsentTab({
         </div>
       </div>
 
-      <div className="border-t border-mk-hairline pt-4 dark:border-white/10">
-        <div className="flex flex-col gap-3 rounded-[4px] bg-mk-alabaster p-4 sm:flex-row sm:items-center sm:justify-between dark:bg-mk-elevated">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-black dark:text-mk-ivory">
-              Direitos do Titular (LGPD — Art. 18)
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-mk-stone dark:text-mk-stone-dark">
-              Exporte os dados cadastrais, histórico completo de anamneses e registros de
-              consentimento em formato estruturado (JSON) para portabilidade ou atendimento ao
-              titular.
-            </p>
-          </div>
+      {allowExport && (
+        <div className="border-t border-mk-hairline pt-4 dark:border-white/10">
+          <div className="flex flex-col gap-3 rounded-[4px] bg-mk-alabaster p-4 sm:flex-row sm:items-center sm:justify-between dark:bg-mk-elevated">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-black dark:text-mk-ivory">
+                Direitos do Titular (LGPD — Art. 18)
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-mk-stone dark:text-mk-stone-dark">
+                Exporte os dados cadastrais, histórico completo de anamneses e registros de
+                consentimento em formato estruturado (JSON) para portabilidade ou atendimento ao
+                titular.
+              </p>
+            </div>
 
-          <button
-            type="button"
-            onClick={onExportDataJson}
-            disabled={exportingDataJson}
-            aria-label="Exportar dados do titular em JSON"
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[4px] border border-mk-hairline bg-white px-4 text-[11px] font-bold uppercase tracking-wider text-black transition hover:border-black disabled:opacity-60 dark:border-white/15 dark:bg-mk-charcoal dark:text-mk-ivory dark:hover:border-mk-gold"
-          >
-            {exportingDataJson ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-mk-gold-text dark:text-mk-gold" />
-            ) : (
-              <FileJson className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" />
-            )}
-            <span>{exportingDataJson ? 'Exportando...' : 'Exportar Dados (JSON)'}</span>
-          </button>
+            <button
+              type="button"
+              onClick={onExportDataJson}
+              disabled={exportingDataJson}
+              aria-label="Exportar dados do titular em JSON"
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[4px] border border-mk-hairline bg-white px-4 text-[11px] font-bold uppercase tracking-wider text-black transition hover:border-black disabled:opacity-60 dark:border-white/15 dark:bg-mk-charcoal dark:text-mk-ivory dark:hover:border-mk-gold"
+            >
+              {exportingDataJson ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-mk-gold-text dark:text-mk-gold" />
+              ) : (
+                <FileJson className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" />
+              )}
+              <span>{exportingDataJson ? 'Exportando...' : 'Exportar Dados (JSON)'}</span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

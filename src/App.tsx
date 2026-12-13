@@ -8,6 +8,7 @@ import { RegistrationWizardPage } from './pages/RegistrationWizardPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { StudentDetailPage } from './pages/StudentDetailPage'
 import { StudentsListPage } from './pages/StudentsListPage'
+import { TeamManagementPage } from './pages/TeamManagementPage'
 
 export default function App() {
   return (
@@ -32,6 +33,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <StudentDetailPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/equipe"
+          element={
+            <ProtectedRoute requireAdmin>
+              <TeamManagementPage />
             </ProtectedRoute>
           }
         />

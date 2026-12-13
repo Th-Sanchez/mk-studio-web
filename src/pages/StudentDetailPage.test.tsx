@@ -550,4 +550,56 @@ describe('StudentDetailPage', () => {
       expect(screen.getByText('1 registro')).toBeInTheDocument()
     })
   })
+
+  it('oculta ações administrativas para usuário com papel INSTRUCTOR e mantém criação de treinos', async () => {
+    localStorage.setItem(
+      'mk_studio_admin_user',
+      JSON.stringify({
+        id: 'user-inst-1',
+        name: 'Camila Instrutora',
+        email: 'camila@mkstudio.local',
+        role: 'INSTRUCTOR',
+      }),
+    )
+
+    const detail = makeStudentDetail()
+    vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
+    vi.spyOn(studentService, 'fetchStudentAnamnesisHistory').mockResolvedValue([
+      makeHistoryItem(detail),
+    ])
+    vi.spyOn(studentService, 'fetchStudentTrainingNotes').mockResolvedValue([
+      {
+        id: 'note-1',
+        studentId: detail.id,
+        sessionDate: '2026-12-10',
+        category: 'WORKOUT',
+        title: 'Treino Base',
+        notes: 'Aquecimento 10min',
+        createdByName: 'Camila Instrutora',
+        createdAt: '2026-12-10T10:00:00Z',
+        updatedAt: '2026-12-10T10:00:00Z',
+      },
+    ])
+
+    const user = userEvent.setup()
+    renderDetail(detail.id)
+
+    expect(await screen.findByText('Maria Silva')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /exportar ficha em pdf/i })).not.toBeInTheDocument()
+    expect(screen.queryByText('Status Cadastral')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /salvar avaliação/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /nova reavaliação/i })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: /treinos & notas/i }))
+    expect(screen.getByRole('button', { name: /nova anotação/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /editar anotação treino base/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /excluir anotação treino base/i })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: /cadastro & emergência/i }))
+    expect(screen.queryByRole('button', { name: /editar/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /excluir cadastro do aluno/i })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: /termo & assinatura/i }))
+    expect(screen.queryByRole('button', { name: /exportar dados do titular em json/i })).not.toBeInTheDocument()
+  })
 })
