@@ -10,6 +10,8 @@ import type {
   StudentStatus,
   StudentSummaryCounts,
   TermsResponse,
+  TrainingNoteItem,
+  TrainingNotePayload,
   UpdateAssessmentPayload,
   UpdateStudentPayload,
 } from '../types/anamnesis'
@@ -125,4 +127,41 @@ export function exportStudentPdf(id: string): Promise<BlobResponse> {
 
 export function exportStudentDataJson(id: string): Promise<BlobResponse> {
   return apiRequestBlob(`/admin/students/${id}/export`, {}, true)
+}
+
+export function fetchStudentTrainingNotes(studentId: string): Promise<TrainingNoteItem[]> {
+  return apiRequest<TrainingNoteItem[]>(`/admin/students/${studentId}/training-notes`, {}, true)
+}
+
+export function createStudentTrainingNote(
+  studentId: string,
+  payload: TrainingNotePayload,
+): Promise<TrainingNoteItem> {
+  return apiRequest<TrainingNoteItem>(
+    `/admin/students/${studentId}/training-notes`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    true,
+  )
+}
+
+export function updateStudentTrainingNote(
+  studentId: string,
+  noteId: string,
+  payload: TrainingNotePayload,
+): Promise<TrainingNoteItem> {
+  return apiRequest<TrainingNoteItem>(
+    `/admin/students/${studentId}/training-notes/${noteId}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    },
+    true,
+  )
+}
+
+export function deleteStudentTrainingNote(studentId: string, noteId: string): Promise<void> {
+  return apiRequest<void>(`/admin/students/${studentId}/training-notes/${noteId}`, { method: 'DELETE' }, true)
 }

@@ -125,9 +125,10 @@ function renderDetail(id = 'abc12345-0000-0000-0000-000000000001') {
 describe('StudentDetailPage', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
+    vi.spyOn(studentService, 'fetchStudentTrainingNotes').mockResolvedValue([])
   })
 
-  it('carrega detalhes, exibe alertas de saúde e alterna pelas 5 abas', async () => {
+  it('carrega detalhes, exibe alertas de saúde e alterna pelas 6 abas', async () => {
     const detail = makeStudentDetail()
     vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
     vi.spyOn(studentService, 'fetchStudentAnamnesisHistory').mockResolvedValue([
@@ -394,12 +395,18 @@ describe('StudentDetailPage', () => {
     expect(screen.getByRole('button', { name: /^Ativo$/i })).toHaveAttribute('aria-pressed', 'false')
 
     const assessmentTab = screen.getByRole('tab', { name: /avaliação & notas/i })
+    const trainingTab = screen.getByRole('tab', { name: /treinos & notas/i })
     const medicalTab = screen.getByRole('tab', { name: /histórico médico/i })
     const consentTab = screen.getByRole('tab', { name: /termo & assinatura/i })
 
     expect(assessmentTab).toHaveAttribute('aria-selected', 'true')
 
     assessmentTab.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(trainingTab).toHaveAttribute('aria-selected', 'true')
+    expect(trainingTab).toHaveFocus()
+    expect(screen.getByRole('tabpanel', { name: /treinos & notas/i })).toBeInTheDocument()
+
     await user.keyboard('{ArrowRight}')
     expect(medicalTab).toHaveAttribute('aria-selected', 'true')
     expect(medicalTab).toHaveFocus()
@@ -426,5 +433,121 @@ describe('StudentDetailPage', () => {
     expect(screen.getByLabelText(/contato de emergência/i)).toHaveValue('João Silva')
     expect(screen.getByLabelText(/parentesco/i)).toHaveValue('Cônjuge')
     expect(screen.getByLabelText(/telefone emergência/i)).toHaveValue('(11) 3333-4444')
+  })
+
+  it('gerencia anotações datadas de treino na aba Treinos & Notas com filtro por categoria', async () => {
+    const detail = makeStudentDetail()
+    vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
+    vi.spyOn(studentService, 'fetchStudentAnamnesisHistory').mockResolvedValue([
+      makeHistoryItem(detail),
+    ])
+
+    const existingNote = {
+      id: 'note-1',
+      studentId: detail.id,
+      sessionDate: '2026-12-01',
+      category: 'PAIN_RESTRICTION' as const,
+      title: 'Atenção no joelho',
+      notes: 'Reduzir amplitude no leg press',
+      createdByName: 'Personal MK',
+      createdAt: '2026-12-01T14:00:00Z',
+      updatedAt: '2026-12-01T14:00:00Z',
+    }
+    const createdNote = {
+      id: 'note-2',
+      studentId: detail.id,
+      sessionDate: '2026-12-13',
+      category: 'WORKOUT' as const,
+      title: 'Treino A - Adaptação',
+      notes: 'Agachamento 3x12 e remada 3x12',
+      createdByName: 'Personal MK',
+      createdAt: '2026-12-13T14:00:00Z',
+      updatedAt: '2026-12-13T14:00:00Z',
+    }
+    const updatedNote = {
+      ...createdNote,
+      category: 'PROGRESSION' as const,
+      title: 'Treino A - Carga 30kg',
+    }
+
+    vi.spyOn(studentService, 'fetchStudentTrainingNotes').mockResolvedValue([existingNote])
+    const createSpy = vi
+      .spyOn(studentService, 'createStudentTrainingNote')
+      .mockResolvedValue(createdNote)
+    const updateSpy = vi
+      .spyOn(studentService, 'updateStudentTrainingNote')
+      .mockResolvedValue(updatedNote)
+    const deleteSpy = vi
+      .spyOn(studentService, 'deleteStudentTrainingNote')
+      .mockResolvedValue(undefined)
+
+    const user = userEvent.setup()
+    renderDetail(detail.id)
+
+    await screen.findByText('Maria Silva')
+    await user.click(screen.getByRole('tab', { name: /treinos & notas/i }))
+
+    expect(screen.getByText('Atenção no joelho')).toBeInTheDocument()
+    expect(screen.getByText('1 registro')).toBeInTheDocument()
+
+    // Cria nova anotação
+    await user.click(screen.getByRole('button', { name: /nova anotação/i }))
+    await user.clear(screen.getByLabelText(/data da sessão/i))
+    await user.type(screen.getByLabelText(/data da sessão/i), '2026-12-13')
+    await user.selectOptions(screen.getByLabelText(/^categoria$/i), 'WORKOUT')
+    await user.type(screen.getByLabelText(/título/i), 'Treino A - Adaptação')
+    await user.type(
+      screen.getByLabelText(/detalhes do treino/i),
+      'Agachamento 3x12 e remada 3x12',
+    )
+    await user.click(screen.getByRole('button', { name: /registrar anotação/i }))
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith(detail.id, {
+        sessionDate: '2026-12-13',
+        category: 'WORKOUT',
+        title: 'Treino A - Adaptação',
+        notes: 'Agachamento 3x12 e remada 3x12',
+      })
+      expect(screen.getByText('Treino A - Adaptação')).toBeInTheDocument()
+      expect(screen.getByText('2 registros')).toBeInTheDocument()
+    })
+
+    // Filtro por categoria
+    await user.click(screen.getByRole('button', { name: 'Dor / Restrição' }))
+    expect(screen.getByText('Atenção no joelho')).toBeInTheDocument()
+    expect(screen.queryByText('Treino A - Adaptação')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Todas' }))
+    expect(screen.getByText('Treino A - Adaptação')).toBeInTheDocument()
+
+    // Edita anotação criada
+    await user.click(screen.getByRole('button', { name: /editar anotação treino a - adaptação/i }))
+    await user.selectOptions(screen.getByLabelText(/^categoria$/i), 'PROGRESSION')
+    await user.clear(screen.getByLabelText(/título/i))
+    await user.type(screen.getByLabelText(/título/i), 'Treino A - Carga 30kg')
+    await user.click(screen.getByRole('button', { name: /salvar alterações/i }))
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(
+        detail.id,
+        'note-2',
+        expect.objectContaining({
+          category: 'PROGRESSION',
+          title: 'Treino A - Carga 30kg',
+        }),
+      )
+      expect(screen.getByText('Treino A - Carga 30kg')).toBeInTheDocument()
+    })
+
+    // Exclui anotação editada
+    await user.click(screen.getByRole('button', { name: /excluir anotação treino a - carga 30kg/i }))
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledWith(detail.id, 'note-2')
+      expect(screen.queryByText('Treino A - Carga 30kg')).not.toBeInTheDocument()
+      expect(screen.getByText('1 registro')).toBeInTheDocument()
+    })
   })
 })

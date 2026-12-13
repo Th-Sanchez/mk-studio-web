@@ -6,6 +6,8 @@ import type {
   StudentDetail,
   StudentListItem,
   StudentStatus,
+  TrainingNoteItem,
+  TrainingNotePayload,
   UpdateAssessmentPayload,
   UpdateStudentPayload,
 } from '../src/types/anamnesis'
@@ -53,6 +55,7 @@ export async function installMockApi(
 ): Promise<void> {
   const students = new Map<string, StudentDetail>()
   const anamnesisHistoryByStudent = new Map<string, AnamnesisHistoryItem[]>()
+  const trainingNotesByStudent = new Map<string, TrainingNoteItem[]>()
   let nextSeq = 1
   let adminPassword = 'senha123'
   const validResetTokens = new Set<string>(['e2e-reset-token'])
@@ -325,8 +328,75 @@ export async function installMockApi(
             schemaVersion: '1.0',
             student: { id: student.id, fullName: student.fullName },
             anamneses: anamnesisHistoryByStudent.get(student.id) ?? [],
+            trainingNotes: trainingNotesByStudent.get(student.id) ?? [],
           }),
         })
+      }
+
+      const trainingNoteItemMatch = /^\/admin\/students\/([^/]+)\/training-notes\/([^/]+)$/.exec(
+        path,
+      )
+      if (trainingNoteItemMatch) {
+        const [, studentId, noteId] = trainingNoteItemMatch
+        const existingNotes = trainingNotesByStudent.get(studentId) ?? []
+        const target = existingNotes.find((n) => n.id === noteId)
+        if (!target) {
+          return jsonResponse(route, 404, { status: 404, message: 'Anotação não encontrada.' })
+        }
+        if (method === 'PUT') {
+          const body = request.postDataJSON() as TrainingNotePayload
+          const updatedNote: TrainingNoteItem = {
+            ...target,
+            sessionDate: body.sessionDate,
+            category: body.category,
+            title: body.title.trim(),
+            notes: body.notes.trim(),
+            updatedAt: new Date().toISOString(),
+          }
+          trainingNotesByStudent.set(
+            studentId,
+            existingNotes.map((n) => (n.id === noteId ? updatedNote : n)),
+          )
+          return jsonResponse(route, 200, updatedNote)
+        }
+        if (method === 'DELETE') {
+          trainingNotesByStudent.set(
+            studentId,
+            existingNotes.filter((n) => n.id !== noteId),
+          )
+          return route.fulfill({ status: 204, body: '' })
+        }
+      }
+
+      const trainingNotesCollectionMatch = /^\/admin\/students\/([^/]+)\/training-notes$/.exec(
+        path,
+      )
+      if (trainingNotesCollectionMatch) {
+        const student = students.get(trainingNotesCollectionMatch[1])
+        if (!student) {
+          return jsonResponse(route, 404, { status: 404, message: 'Aluno não encontrado.' })
+        }
+        const currentNotes = trainingNotesByStudent.get(student.id) ?? []
+        if (method === 'GET') {
+          return jsonResponse(route, 200, currentNotes)
+        }
+        if (method === 'POST') {
+          const body = request.postDataJSON() as TrainingNotePayload
+          const now = new Date().toISOString()
+          const createdNote: TrainingNoteItem = {
+            id: `30000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`,
+            studentId: student.id,
+            sessionDate: body.sessionDate,
+            category: body.category,
+            title: body.title.trim(),
+            notes: body.notes.trim(),
+            createdByName: 'Personal MK',
+            createdAt: now,
+            updatedAt: now,
+          }
+          trainingNotesByStudent.set(student.id, [createdNote, ...currentNotes])
+          return jsonResponse(route, 201, createdNote)
+        }
       }
 
       const assessmentMatch = /^\/admin\/students\/([^/]+)\/anamnesis\/([^/]+)\/assessment$/.exec(

@@ -116,6 +116,19 @@ test.describe('Fluxo principal MK Studio', () => {
     expect(download.suggestedFilename()).toMatch(/\.pdf$/i)
     await expect(page.getByText('Ficha PDF exportada')).toBeVisible()
 
+    // Anotação datada de treino pela aba Treinos & Notas
+    await page.getByRole('tab', { name: /treinos & notas/i }).click()
+    await page.getByRole('button', { name: /nova anotação/i }).click()
+    await page.getByLabel(/data da sessão/i).fill('2026-12-13')
+    await page.getByLabel(/^categoria$/i).selectOption('WORKOUT')
+    await page.getByLabel(/título/i).fill('Treino A — Adaptação')
+    await page
+      .getByLabel(/detalhes do treino/i)
+      .fill('Agachamento livre 3x12 e remada baixa 3x12')
+    await page.getByRole('button', { name: /registrar anotação/i }).click()
+    await expect(page.getByText('Anotação de treino registrada')).toBeVisible()
+    await expect(page.getByText('Treino A — Adaptação')).toBeVisible()
+
     // Exportação LGPD em JSON pela aba Termo & Assinatura
     await page.getByRole('tab', { name: /termo & assinatura/i }).click()
     const [jsonDownload] = await Promise.all([

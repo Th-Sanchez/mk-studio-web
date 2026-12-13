@@ -12,6 +12,7 @@ import {
   FileSignature,
   Loader2,
   MessageCircle,
+  NotebookPen,
   ShieldCheck,
   Sparkles,
   Stethoscope,
@@ -21,14 +22,18 @@ import { ThemeToggle } from '../components/ThemeToggle'
 import { ApiError } from '../services/api'
 import {
   createStudentReassessment,
+  createStudentTrainingNote,
   deleteStudent,
+  deleteStudentTrainingNote,
   exportStudentDataJson,
   exportStudentPdf,
   fetchStudentAnamnesisHistory,
   fetchStudentDetail,
+  fetchStudentTrainingNotes,
   updateStudent,
   updateStudentAssessment,
   updateStudentStatus,
+  updateStudentTrainingNote,
 } from '../services/studentService'
 import {
   GENDER_LABELS,
@@ -38,6 +43,8 @@ import {
   type CreateReassessmentPayload,
   type StudentDetail,
   type StudentStatus,
+  type TrainingNoteItem,
+  type TrainingNotePayload,
   type UpdateAssessmentPayload,
   type UpdateStudentPayload,
 } from '../types/anamnesis'
@@ -56,14 +63,23 @@ import { MedicalTab } from './student-detail/MedicalTab'
 import { PersonalTab } from './student-detail/PersonalTab'
 import { PhysicalEvolutionSection } from './student-detail/PhysicalEvolutionSection'
 import { ReassessmentHistorySection } from './student-detail/ReassessmentHistorySection'
+import { TrainingNotesTab } from './student-detail/TrainingNotesTab'
 
 const DETAIL_TABS = [
   { id: 'assessment', label: 'Avaliação & Notas', Icon: Activity },
+  { id: 'training', label: 'Treinos & Notas', Icon: NotebookPen },
   { id: 'medical', label: 'Histórico Médico', Icon: Stethoscope },
   { id: 'activity', label: 'Atividade & Objetivos', Icon: Target },
   { id: 'personal', label: 'Cadastro & Emergência', Icon: Contact },
   { id: 'consent', label: 'Termo & Assinatura', Icon: FileSignature },
 ] as const
+
+function sortTrainingNotes(items: TrainingNoteItem[]): TrainingNoteItem[] {
+  return [...items].sort((a, b) => {
+    const byDate = b.sessionDate.localeCompare(a.sessionDate)
+    return byDate !== 0 ? byDate : b.createdAt.localeCompare(a.createdAt)
+  })
+}
 
 export function StudentDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -71,6 +87,7 @@ export function StudentDetailPage() {
 
   const [student, setStudent] = useState<StudentDetail | null>(null)
   const [anamnesisHistory, setAnamnesisHistory] = useState<AnamnesisHistoryItem[]>([])
+  const [trainingNotes, setTrainingNotes] = useState<TrainingNoteItem[]>([])
   const [activeTab, setActiveTab] = useState<DetailTab>('assessment')
   const [loadedId, setLoadedId] = useState<string | null>(null)
   const loading = Boolean(id) && loadedId !== id
@@ -88,6 +105,8 @@ export function StudentDetailPage() {
   })
   const [savingAssessment, setSavingAssessment] = useState(false)
   const [creatingReassessment, setCreatingReassessment] = useState(false)
+  const [savingTrainingNote, setSavingTrainingNote] = useState(false)
+  const [deletingTrainingNoteId, setDeletingTrainingNoteId] = useState<string | null>(null)
 
   const [editingStudent, setEditingStudent] = useState(false)
   const [studentForm, setStudentForm] = useState<UpdateStudentPayload | null>(null)
@@ -132,11 +151,16 @@ export function StudentDetailPage() {
     if (!id) return
     let cancelled = false
 
-    Promise.all([fetchStudentDetail(id), fetchStudentAnamnesisHistory(id)])
-      .then(([detail, history]) => {
+    Promise.all([
+      fetchStudentDetail(id),
+      fetchStudentAnamnesisHistory(id),
+      fetchStudentTrainingNotes(id),
+    ])
+      .then(([detail, history, notes]) => {
         if (cancelled) return
         setStudent(detail)
         setAnamnesisHistory(history)
+        setTrainingNotes(sortTrainingNotes(notes))
         syncForms(detail)
         setError(null)
       })
@@ -221,6 +245,64 @@ export function StudentDetailPage() {
       throw err
     } finally {
       setCreatingReassessment(false)
+    }
+  }
+
+  async function handleCreateTrainingNote(payload: TrainingNotePayload) {
+    if (!student) return
+    setSavingTrainingNote(true)
+    setError(null)
+    try {
+      const created = await createStudentTrainingNote(student.id, payload)
+      setTrainingNotes((prev) => sortTrainingNotes([created, ...prev]))
+      showToast('Anotação de treino registrada')
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        return
+      }
+      setError(err instanceof Error ? err.message : 'Erro ao registrar anotação de treino.')
+      throw err
+    } finally {
+      setSavingTrainingNote(false)
+    }
+  }
+
+  async function handleUpdateTrainingNote(noteId: string, payload: TrainingNotePayload) {
+    if (!student) return
+    setSavingTrainingNote(true)
+    setError(null)
+    try {
+      const updated = await updateStudentTrainingNote(student.id, noteId, payload)
+      setTrainingNotes((prev) =>
+        sortTrainingNotes(prev.map((item) => (item.id === noteId ? updated : item))),
+      )
+      showToast('Anotação de treino atualizada')
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        return
+      }
+      setError(err instanceof Error ? err.message : 'Erro ao atualizar anotação de treino.')
+      throw err
+    } finally {
+      setSavingTrainingNote(false)
+    }
+  }
+
+  async function handleDeleteTrainingNote(noteId: string) {
+    if (!student) return
+    setDeletingTrainingNoteId(noteId)
+    setError(null)
+    try {
+      await deleteStudentTrainingNote(student.id, noteId)
+      setTrainingNotes((prev) => prev.filter((item) => item.id !== noteId))
+      showToast('Anotação de treino excluída')
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        return
+      }
+      setError(err instanceof Error ? err.message : 'Erro ao excluir anotação de treino.')
+    } finally {
+      setDeletingTrainingNoteId(null)
     }
   }
 
@@ -637,6 +719,17 @@ export function StudentDetailPage() {
                 creating={creatingReassessment}
               />
             </>
+          )}
+
+          {activeTab === 'training' && (
+            <TrainingNotesTab
+              notes={trainingNotes}
+              onCreateNote={handleCreateTrainingNote}
+              onUpdateNote={handleUpdateTrainingNote}
+              onDeleteNote={handleDeleteTrainingNote}
+              submitting={savingTrainingNote}
+              deletingId={deletingTrainingNoteId}
+            />
           )}
 
           {activeTab === 'medical' && anamnesis && <MedicalTab anamnesis={anamnesis} />}

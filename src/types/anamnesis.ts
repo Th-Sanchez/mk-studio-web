@@ -270,6 +270,34 @@ export interface CreateReassessmentPayload extends UpdateAssessmentPayload {
   intendedWeeklyFrequency?: number | null
 }
 
+export type TrainingNoteCategory = 'WORKOUT' | 'PROGRESSION' | 'PAIN_RESTRICTION' | 'GENERAL'
+
+export const TRAINING_NOTE_CATEGORY_LABELS: Record<TrainingNoteCategory, string> = {
+  WORKOUT: 'Treino',
+  PROGRESSION: 'Evolução / Carga',
+  PAIN_RESTRICTION: 'Dor / Restrição',
+  GENERAL: 'Observação Geral',
+}
+
+export interface TrainingNoteItem {
+  id: string
+  studentId: string
+  sessionDate: string
+  category: TrainingNoteCategory
+  title: string
+  notes: string
+  createdByName: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface TrainingNotePayload {
+  sessionDate: string
+  category: TrainingNoteCategory
+  title: string
+  notes: string
+}
+
 export const GENDER_LABELS: Record<Gender, string> = {
   FEMALE: 'Feminino',
   MALE: 'Masculino',
