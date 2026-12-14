@@ -6,6 +6,7 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  CircleDollarSign,
   Copy,
   Download,
   KeyRound,
@@ -177,6 +178,18 @@ export function StudentsListPage() {
               <Calendar className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" />
               <span className="hidden sm:inline">Agenda</span>
             </Link>
+
+            {!isInstructor && (
+              <Link
+                to="/financeiro"
+                title="Financeiro e Mensalidades"
+                aria-label="Financeiro e Mensalidades"
+                className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-mk-hairline bg-white px-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-black hover:border-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
+              >
+                <CircleDollarSign className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" />
+                <span className="hidden sm:inline">Financeiro</span>
+              </Link>
+            )}
 
             {!isInstructor && (
               <Link

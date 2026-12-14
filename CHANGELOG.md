@@ -7,6 +7,7 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e es
 ## [Unreleased]
 
 ### Added
+- Painel financeiro e controle de mensalidades (`/financeiro`, `BillingPage`) exclusivo para `ADMIN`, com totais mensais (`Recebido`, `A receber`, `Em atraso`, `Previsto no mês`), filtros por situação e integração com a aba **Cadastro & Emergência** (`StudentBillingSection`) para baixa rápida via PIX.
 - Agenda semanal de sessões (`/agenda`, `SchedulePage`) com criação/exclusão para `ADMIN`, filtros por período/status e registro rápido de presença (`Presente`, `Falta`, `Cancelar`) para `ADMIN` e `INSTRUCTOR`.
 - Card **Frequência e Sessões** (`StudentAttendanceSection`) integrado à aba **Treinos & Notas** do dossiê do aluno.
 

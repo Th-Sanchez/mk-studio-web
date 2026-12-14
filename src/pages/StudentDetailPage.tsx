@@ -22,6 +22,11 @@ import { ThemeToggle } from '../components/ThemeToggle'
 import { ApiError } from '../services/api'
 import { getStoredAdminUser, isInstructorUser } from '../services/authService'
 import {
+  fetchStudentPayments,
+  markPaymentPaid,
+  type PaymentItem,
+} from '../services/billingService'
+import {
   fetchStudentAttendance,
   updateSessionAttendance,
   type StudentAttendanceSummary,
@@ -72,6 +77,7 @@ import { PersonalTab } from './student-detail/PersonalTab'
 import { PhysicalEvolutionSection } from './student-detail/PhysicalEvolutionSection'
 import { ReassessmentHistorySection } from './student-detail/ReassessmentHistorySection'
 import { StudentAttendanceSection } from './student-detail/StudentAttendanceSection'
+import { StudentBillingSection } from './student-detail/StudentBillingSection'
 import { TrainingNotesTab } from './student-detail/TrainingNotesTab'
 
 const DETAIL_TABS = [
@@ -100,6 +106,8 @@ export function StudentDetailPage() {
   const [trainingNotes, setTrainingNotes] = useState<TrainingNoteItem[]>([])
   const [attendanceSummary, setAttendanceSummary] = useState<StudentAttendanceSummary | null>(null)
   const [updatingAttendanceId, setUpdatingAttendanceId] = useState<string | null>(null)
+  const [payments, setPayments] = useState<PaymentItem[]>([])
+  const [updatingPaymentId, setUpdatingPaymentId] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<DetailTab>('assessment')
   const [loadedId, setLoadedId] = useState<string | null>(null)
   const loading = Boolean(id) && loadedId !== id
@@ -171,13 +179,20 @@ export function StudentDetailPage() {
         if (err instanceof ApiError && err.status === 401) throw err
         return null
       }),
+      isInstructor
+        ? Promise.resolve([])
+        : fetchStudentPayments(id).catch((err: unknown) => {
+            if (err instanceof ApiError && err.status === 401) throw err
+            return [] as PaymentItem[]
+          }),
     ])
-      .then(([detail, history, notes, attendance]) => {
+      .then(([detail, history, notes, attendance, studentPayments]) => {
         if (cancelled) return
         setStudent(detail)
         setAnamnesisHistory(history)
         setTrainingNotes(sortTrainingNotes(notes))
         setAttendanceSummary(attendance)
+        setPayments(studentPayments)
         syncForms(detail)
         setError(null)
       })
@@ -198,7 +213,7 @@ export function StudentDetailPage() {
     return () => {
       cancelled = true
     }
-  }, [id, syncForms])
+  }, [id, isInstructor, syncForms])
 
   function showToast(msg: string) {
     setFeedback(msg)
@@ -786,18 +801,44 @@ export function StudentDetailPage() {
           {activeTab === 'activity' && anamnesis && <ActivityTab anamnesis={anamnesis} />}
 
           {activeTab === 'personal' && studentForm && (
-            <PersonalTab
-              student={student}
-              studentForm={studentForm}
-              editing={editingStudent}
-              saving={savingStudent}
-              deleting={deleting}
-              onToggleEdit={() => setEditingStudent((prev) => !prev)}
-              onChange={setStudentForm}
-              onSubmit={handleSaveStudent}
-              onDelete={handleDelete}
-              readOnly={isInstructor}
-            />
+            <>
+              <PersonalTab
+                student={student}
+                studentForm={studentForm}
+                editing={editingStudent}
+                saving={savingStudent}
+                deleting={deleting}
+                onToggleEdit={() => setEditingStudent((prev) => !prev)}
+                onChange={setStudentForm}
+                onSubmit={handleSaveStudent}
+                onDelete={handleDelete}
+                readOnly={isInstructor}
+              />
+              {!isInstructor && (
+                <StudentBillingSection
+                  studentId={student.id}
+                  payments={payments}
+                  updatingPaymentId={updatingPaymentId}
+                  onMarkPaidPix={async (payment) => {
+                    setUpdatingPaymentId(payment.id)
+                    try {
+                      await markPaymentPaid(payment.id, { paymentMethod: 'PIX' })
+                      const refreshed = await fetchStudentPayments(student.id)
+                      setPayments(refreshed)
+                      showToast('Pagamento registrado')
+                    } catch (err) {
+                      setError(
+                        err instanceof Error
+                          ? err.message
+                          : 'Erro ao atualizar pagamento.',
+                      )
+                    } finally {
+                      setUpdatingPaymentId(null)
+                    }
+                  }}
+                />
+              )}
+            </>
           )}
 
           {activeTab === 'consent' && anamnesis && (

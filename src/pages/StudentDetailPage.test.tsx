@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as billingService from '../services/billingService'
 import * as scheduleService from '../services/scheduleService'
 import * as studentService from '../services/studentService'
 import {
@@ -135,6 +136,26 @@ describe('StudentDetailPage', () => {
       attendanceRatePercent: 100,
       sessions: [],
     })
+    vi.spyOn(billingService, 'fetchStudentPayments').mockResolvedValue([
+      {
+        id: 'pay-1',
+        studentId: 'abc12345-0000-0000-0000-000000000001',
+        studentFullName: 'Maria Silva',
+        studentPhone: '11987654321',
+        description: 'Mensalidade Dezembro',
+        referenceMonth: '2026-12',
+        amountCents: 35000,
+        dueDate: '2026-12-10',
+        status: 'PENDING',
+        overdue: false,
+        paymentMethod: null,
+        paidAt: null,
+        notes: null,
+        createdByName: 'Personal MK',
+        createdAt: '2026-12-01T10:00:00Z',
+        updatedAt: '2026-12-01T10:00:00Z',
+      },
+    ])
   })
 
   it('carrega detalhes, exibe alertas de saúde e alterna pelas 6 abas', async () => {
@@ -161,6 +182,7 @@ describe('StudentDetailPage', () => {
 
     await user.click(screen.getByRole('tab', { name: /cadastro & emergência/i }))
     expect(screen.getByText('Dados Pessoais, Endereço e Emergência')).toBeInTheDocument()
+    expect(screen.getByText('Mensalidades e Pagamentos')).toBeInTheDocument()
     expect(screen.getByText(/Piracaia\/SP/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('tab', { name: /termo & assinatura/i }))
@@ -609,6 +631,7 @@ describe('StudentDetailPage', () => {
     await user.click(screen.getByRole('tab', { name: /cadastro & emergência/i }))
     expect(screen.queryByRole('button', { name: /editar/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /excluir cadastro do aluno/i })).not.toBeInTheDocument()
+    expect(screen.queryByText('Mensalidades e Pagamentos')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('tab', { name: /termo & assinatura/i }))
     expect(screen.queryByRole('button', { name: /exportar dados do titular em json/i })).not.toBeInTheDocument()

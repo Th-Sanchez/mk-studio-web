@@ -1,0 +1,167 @@
+import { apiRequest } from './api'
+
+export type PaymentStatus = 'PENDING' | 'PAID' | 'CANCELED'
+export type PaymentFilterStatus = 'ALL' | PaymentStatus | 'OVERDUE'
+export type PaymentMethod =
+  | 'PIX'
+  | 'CASH'
+  | 'CREDIT_CARD'
+  | 'DEBIT_CARD'
+  | 'BANK_TRANSFER'
+  | 'OTHER'
+
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  PENDING: 'Pendente',
+  PAID: 'Pago',
+  CANCELED: 'Cancelado',
+}
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  PIX: 'PIX',
+  CASH: 'Dinheiro',
+  CREDIT_CARD: 'Cartão de Crédito',
+  DEBIT_CARD: 'Cartão de Débito',
+  BANK_TRANSFER: 'Transferência',
+  OTHER: 'Outro',
+}
+
+export interface PaymentItem {
+  id: string
+  studentId: string
+  studentFullName: string
+  studentPhone: string
+  description: string
+  referenceMonth: string
+  amountCents: number
+  dueDate: string
+  status: PaymentStatus
+  overdue: boolean
+  paymentMethod: PaymentMethod | null
+  paidAt: string | null
+  notes: string | null
+  createdByName: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface MonthlyBillingSummary {
+  referenceMonth: string
+  totalCount: number
+  paidCount: number
+  pendingCount: number
+  overdueCount: number
+  canceledCount: number
+  expectedAmountCents: number
+  receivedAmountCents: number
+  pendingAmountCents: number
+  overdueAmountCents: number
+  payments: PaymentItem[]
+}
+
+export interface CreatePaymentPayload {
+  studentId: string
+  description: string
+  referenceMonth: string
+  amountCents: number
+  dueDate: string
+  paymentMethod?: PaymentMethod | null
+  notes?: string | null
+}
+
+export interface MarkPaymentPaidPayload {
+  paymentMethod: PaymentMethod
+  paidAt?: string | null
+  notes?: string | null
+}
+
+export function formatCurrencyBRL(cents: number): string {
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  }).format(cents / 100)
+}
+
+export function parseCurrencyToCents(raw: string): number | null {
+  const cleaned = raw.replace(/[R$\s]/g, '').trim()
+  if (!cleaned) return null
+
+  const normalized = cleaned.includes(',')
+    ? cleaned.replace(/\./g, '').replace(',', '.')
+    : cleaned
+
+  const numeric = Number(normalized)
+  if (!Number.isFinite(numeric) || numeric <= 0) {
+    return null
+  }
+  return Math.round(numeric * 100)
+}
+
+export function fetchMonthlyBilling(params: {
+  referenceMonth?: string
+  studentId?: string
+  status?: PaymentFilterStatus
+} = {}): Promise<MonthlyBillingSummary> {
+  const searchParams = new URLSearchParams()
+  if (params.referenceMonth) searchParams.set('referenceMonth', params.referenceMonth)
+  if (params.studentId) searchParams.set('studentId', params.studentId)
+  if (params.status && params.status !== 'ALL') searchParams.set('status', params.status)
+  const query = searchParams.toString()
+  return apiRequest<MonthlyBillingSummary>(
+    query ? `/api/admin/payments?${query}` : '/api/admin/payments',
+    {},
+    true,
+  )
+}
+
+export function fetchStudentPayments(studentId: string): Promise<PaymentItem[]> {
+  return apiRequest<PaymentItem[]>(`/api/admin/payments/students/${studentId}`, {}, true)
+}
+
+export function createPayment(payload: CreatePaymentPayload): Promise<PaymentItem> {
+  return apiRequest<PaymentItem>(
+    '/api/admin/payments',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    true,
+  )
+}
+
+export function markPaymentPaid(
+  paymentId: string,
+  payload: MarkPaymentPaidPayload,
+): Promise<PaymentItem> {
+  return apiRequest<PaymentItem>(
+    `/api/admin/payments/${paymentId}/pay`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+    true,
+  )
+}
+
+export function reopenPayment(paymentId: string): Promise<PaymentItem> {
+  return apiRequest<PaymentItem>(
+    `/api/admin/payments/${paymentId}/reopen`,
+    { method: 'PATCH' },
+    true,
+  )
+}
+
+export function cancelPayment(paymentId: string): Promise<PaymentItem> {
+  return apiRequest<PaymentItem>(
+    `/api/admin/payments/${paymentId}/cancel`,
+    { method: 'PATCH' },
+    true,
+  )
+}
+
+export function deletePayment(paymentId: string): Promise<void> {
+  return apiRequest<void>(
+    `/api/admin/payments/${paymentId}`,
+    { method: 'DELETE' },
+    true,
+  )
+}
