@@ -6,6 +6,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e es
 
 ## [Unreleased]
 
+### Added
+- Agenda semanal de sessões (`/agenda`, `SchedulePage`) com criação/exclusão para `ADMIN`, filtros por período/status e registro rápido de presença (`Presente`, `Falta`, `Cancelar`) para `ADMIN` e `INSTRUCTOR`.
+- Card **Frequência e Sessões** (`StudentAttendanceSection`) integrado à aba **Treinos & Notas** do dossiê do aluno.
+
 ## [1.0.0] - 2026-12-14
 
 ### Added

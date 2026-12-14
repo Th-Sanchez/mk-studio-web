@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as scheduleService from '../services/scheduleService'
 import * as studentService from '../services/studentService'
 import {
   createDefaultRegistrationPayload,
@@ -126,6 +127,14 @@ describe('StudentDetailPage', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     vi.spyOn(studentService, 'fetchStudentTrainingNotes').mockResolvedValue([])
+    vi.spyOn(scheduleService, 'fetchStudentAttendance').mockResolvedValue({
+      scheduledCount: 1,
+      completedCount: 2,
+      missedCount: 0,
+      canceledCount: 0,
+      attendanceRatePercent: 100,
+      sessions: [],
+    })
   })
 
   it('carrega detalhes, exibe alertas de saúde e alterna pelas 6 abas', async () => {
@@ -591,6 +600,8 @@ describe('StudentDetailPage', () => {
     expect(screen.queryByRole('button', { name: /nova reavaliação/i })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('tab', { name: /treinos & notas/i }))
+    expect(screen.getByText('Frequência e Sessões')).toBeInTheDocument()
+    expect(screen.getByText('100%')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /nova anotação/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /editar anotação treino base/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /excluir anotação treino base/i })).not.toBeInTheDocument()

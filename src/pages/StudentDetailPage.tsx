@@ -22,6 +22,13 @@ import { ThemeToggle } from '../components/ThemeToggle'
 import { ApiError } from '../services/api'
 import { getStoredAdminUser, isInstructorUser } from '../services/authService'
 import {
+  fetchStudentAttendance,
+  updateSessionAttendance,
+  type StudentAttendanceSummary,
+  type TrainingSessionItem,
+  type TrainingSessionStatus,
+} from '../services/scheduleService'
+import {
   createStudentReassessment,
   createStudentTrainingNote,
   deleteStudent,
@@ -64,6 +71,7 @@ import { MedicalTab } from './student-detail/MedicalTab'
 import { PersonalTab } from './student-detail/PersonalTab'
 import { PhysicalEvolutionSection } from './student-detail/PhysicalEvolutionSection'
 import { ReassessmentHistorySection } from './student-detail/ReassessmentHistorySection'
+import { StudentAttendanceSection } from './student-detail/StudentAttendanceSection'
 import { TrainingNotesTab } from './student-detail/TrainingNotesTab'
 
 const DETAIL_TABS = [
@@ -90,6 +98,8 @@ export function StudentDetailPage() {
   const [student, setStudent] = useState<StudentDetail | null>(null)
   const [anamnesisHistory, setAnamnesisHistory] = useState<AnamnesisHistoryItem[]>([])
   const [trainingNotes, setTrainingNotes] = useState<TrainingNoteItem[]>([])
+  const [attendanceSummary, setAttendanceSummary] = useState<StudentAttendanceSummary | null>(null)
+  const [updatingAttendanceId, setUpdatingAttendanceId] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<DetailTab>('assessment')
   const [loadedId, setLoadedId] = useState<string | null>(null)
   const loading = Boolean(id) && loadedId !== id
@@ -157,12 +167,17 @@ export function StudentDetailPage() {
       fetchStudentDetail(id),
       fetchStudentAnamnesisHistory(id),
       fetchStudentTrainingNotes(id),
+      fetchStudentAttendance(id).catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 401) throw err
+        return null
+      }),
     ])
-      .then(([detail, history, notes]) => {
+      .then(([detail, history, notes, attendance]) => {
         if (cancelled) return
         setStudent(detail)
         setAnamnesisHistory(history)
         setTrainingNotes(sortTrainingNotes(notes))
+        setAttendanceSummary(attendance)
         syncForms(detail)
         setError(null)
       })
@@ -730,15 +745,40 @@ export function StudentDetailPage() {
           )}
 
           {activeTab === 'training' && (
-            <TrainingNotesTab
-              notes={trainingNotes}
-              onCreateNote={handleCreateTrainingNote}
-              onUpdateNote={handleUpdateTrainingNote}
-              onDeleteNote={handleDeleteTrainingNote}
-              submitting={savingTrainingNote}
-              deletingId={deletingTrainingNoteId}
-              allowDelete={!isInstructor}
-            />
+            <>
+              <StudentAttendanceSection
+                studentId={student.id}
+                summary={attendanceSummary}
+                updatingSessionId={updatingAttendanceId}
+                onUpdateAttendance={async (
+                  session: TrainingSessionItem,
+                  nextStatus: TrainingSessionStatus,
+                ) => {
+                  setUpdatingAttendanceId(session.id)
+                  try {
+                    await updateSessionAttendance(session.id, { status: nextStatus })
+                    const refreshed = await fetchStudentAttendance(student.id)
+                    setAttendanceSummary(refreshed)
+                    showToast('Presença atualizada')
+                  } catch (err) {
+                    setError(
+                      err instanceof Error ? err.message : 'Erro ao atualizar presença.',
+                    )
+                  } finally {
+                    setUpdatingAttendanceId(null)
+                  }
+                }}
+              />
+              <TrainingNotesTab
+                notes={trainingNotes}
+                onCreateNote={handleCreateTrainingNote}
+                onUpdateNote={handleUpdateTrainingNote}
+                onDeleteNote={handleDeleteTrainingNote}
+                submitting={savingTrainingNote}
+                deletingId={deletingTrainingNoteId}
+                allowDelete={!isInstructor}
+              />
+            </>
           )}
 
           {activeTab === 'medical' && anamnesis && <MedicalTab anamnesis={anamnesis} />}

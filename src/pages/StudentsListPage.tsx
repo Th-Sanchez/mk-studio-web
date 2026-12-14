@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowRight,
+  Calendar,
   Check,
   CheckCircle2,
   Copy,
@@ -166,6 +167,16 @@ export function StudentsListPage() {
             </button>
 
             <ThemeToggle />
+
+            <Link
+              to="/agenda"
+              title="Agenda de Sessões"
+              aria-label="Agenda de Sessões"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-mk-hairline bg-white px-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-black hover:border-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
+            >
+              <Calendar className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" />
+              <span className="hidden sm:inline">Agenda</span>
+            </Link>
 
             {!isInstructor && (
               <Link

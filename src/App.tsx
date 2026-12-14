@@ -6,6 +6,7 @@ import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { RegistrationWizardPage } from './pages/RegistrationWizardPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
+import { SchedulePage } from './pages/SchedulePage'
 import { StudentDetailPage } from './pages/StudentDetailPage'
 import { StudentsListPage } from './pages/StudentsListPage'
 import { TeamManagementPage } from './pages/TeamManagementPage'
@@ -33,6 +34,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <StudentDetailPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/agenda"
+          element={
+            <ProtectedRoute>
+              <SchedulePage />
             </ProtectedRoute>
           }
         />
