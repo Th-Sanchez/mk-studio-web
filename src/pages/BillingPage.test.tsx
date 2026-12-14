@@ -155,7 +155,10 @@ describe('BillingPage', () => {
           amountCents: 15000,
         }),
       )
-      expect(screen.getByText(/Avaliação Física Avulsa/)).toBeInTheDocument()
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Cobrança "Avaliação Física Avulsa" criada para Maria Silva.',
+      )
+      expect(screen.getByText(/—\s*Avaliação Física Avulsa/)).toBeInTheDocument()
     })
 
     const markPaidButtons = screen.getAllByRole('button', {
@@ -165,7 +168,9 @@ describe('BillingPage', () => {
 
     await waitFor(() => {
       expect(paySpy).toHaveBeenCalledWith('pay-1', { paymentMethod: 'PIX' })
-      expect(screen.getByText(/Pagamento de Maria Silva registrado/)).toBeInTheDocument()
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /Pagamento de Maria Silva registrado/,
+      )
     })
   })
 
