@@ -79,7 +79,7 @@ export function listTrainingSessions(
   if (params.status) searchParams.set('status', params.status)
   const query = searchParams.toString()
   return apiRequest<TrainingSessionItem[]>(
-    query ? `/api/admin/sessions?${query}` : '/api/admin/sessions',
+    query ? `/admin/sessions?${query}` : '/admin/sessions',
     {},
     true,
   )
@@ -89,7 +89,7 @@ export function fetchStudentAttendance(
   studentId: string,
 ): Promise<StudentAttendanceSummary> {
   return apiRequest<StudentAttendanceSummary>(
-    `/api/admin/sessions/students/${studentId}`,
+    `/admin/sessions/students/${studentId}`,
     {},
     true,
   )
@@ -99,7 +99,7 @@ export function createTrainingSession(
   payload: CreateTrainingSessionPayload,
 ): Promise<TrainingSessionItem> {
   return apiRequest<TrainingSessionItem>(
-    '/api/admin/sessions',
+    '/admin/sessions',
     {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -113,7 +113,7 @@ export function updateTrainingSession(
   payload: UpdateTrainingSessionPayload,
 ): Promise<TrainingSessionItem> {
   return apiRequest<TrainingSessionItem>(
-    `/api/admin/sessions/${sessionId}`,
+    `/admin/sessions/${sessionId}`,
     {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -127,7 +127,7 @@ export function updateSessionAttendance(
   payload: UpdateAttendancePayload,
 ): Promise<TrainingSessionItem> {
   return apiRequest<TrainingSessionItem>(
-    `/api/admin/sessions/${sessionId}/attendance`,
+    `/admin/sessions/${sessionId}/attendance`,
     {
       method: 'PATCH',
       body: JSON.stringify(payload),
@@ -138,7 +138,7 @@ export function updateSessionAttendance(
 
 export function deleteTrainingSession(sessionId: string): Promise<void> {
   return apiRequest<void>(
-    `/api/admin/sessions/${sessionId}`,
+    `/admin/sessions/${sessionId}`,
     { method: 'DELETE' },
     true,
   )

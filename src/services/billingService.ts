@@ -107,19 +107,19 @@ export function fetchMonthlyBilling(params: {
   if (params.status && params.status !== 'ALL') searchParams.set('status', params.status)
   const query = searchParams.toString()
   return apiRequest<MonthlyBillingSummary>(
-    query ? `/api/admin/payments?${query}` : '/api/admin/payments',
+    query ? `/admin/payments?${query}` : '/admin/payments',
     {},
     true,
   )
 }
 
 export function fetchStudentPayments(studentId: string): Promise<PaymentItem[]> {
-  return apiRequest<PaymentItem[]>(`/api/admin/payments/students/${studentId}`, {}, true)
+  return apiRequest<PaymentItem[]>(`/admin/payments/students/${studentId}`, {}, true)
 }
 
 export function createPayment(payload: CreatePaymentPayload): Promise<PaymentItem> {
   return apiRequest<PaymentItem>(
-    '/api/admin/payments',
+    '/admin/payments',
     {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -133,7 +133,7 @@ export function markPaymentPaid(
   payload: MarkPaymentPaidPayload,
 ): Promise<PaymentItem> {
   return apiRequest<PaymentItem>(
-    `/api/admin/payments/${paymentId}/pay`,
+    `/admin/payments/${paymentId}/pay`,
     {
       method: 'PATCH',
       body: JSON.stringify(payload),
@@ -144,7 +144,7 @@ export function markPaymentPaid(
 
 export function reopenPayment(paymentId: string): Promise<PaymentItem> {
   return apiRequest<PaymentItem>(
-    `/api/admin/payments/${paymentId}/reopen`,
+    `/admin/payments/${paymentId}/reopen`,
     { method: 'PATCH' },
     true,
   )
@@ -152,7 +152,7 @@ export function reopenPayment(paymentId: string): Promise<PaymentItem> {
 
 export function cancelPayment(paymentId: string): Promise<PaymentItem> {
   return apiRequest<PaymentItem>(
-    `/api/admin/payments/${paymentId}/cancel`,
+    `/admin/payments/${paymentId}/cancel`,
     { method: 'PATCH' },
     true,
   )
@@ -160,7 +160,7 @@ export function cancelPayment(paymentId: string): Promise<PaymentItem> {
 
 export function deletePayment(paymentId: string): Promise<void> {
   return apiRequest<void>(
-    `/api/admin/payments/${paymentId}`,
+    `/admin/payments/${paymentId}`,
     { method: 'DELETE' },
     true,
   )

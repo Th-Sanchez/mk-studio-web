@@ -23,12 +23,12 @@ export interface UpdateTeamUserPayload {
 }
 
 export function listTeamUsers(): Promise<TeamUser[]> {
-  return apiRequest<TeamUser[]>('/api/admin/users', {}, true)
+  return apiRequest<TeamUser[]>('/admin/users', {}, true)
 }
 
 export function createTeamUser(payload: CreateTeamUserPayload): Promise<TeamUser> {
   return apiRequest<TeamUser>(
-    '/api/admin/users',
+    '/admin/users',
     {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -42,7 +42,7 @@ export function updateTeamUser(
   payload: UpdateTeamUserPayload,
 ): Promise<TeamUser> {
   return apiRequest<TeamUser>(
-    `/api/admin/users/${id}`,
+    `/admin/users/${id}`,
     {
       method: 'PATCH',
       body: JSON.stringify(payload),

@@ -1,6 +1,19 @@
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') || 'http://localhost:8080/api'
 
+/** Concatena base URL e path evitando duplicação do sufixo `/api`. */
+export function buildApiUrl(path: string, baseUrl: string = API_BASE_URL): string {
+  const normalizedBase = baseUrl.replace(/\/+$/, '')
+  let normalizedPath = path.startsWith('/') ? path : `/${path}`
+  if (
+    normalizedBase.endsWith('/api') &&
+    (normalizedPath === '/api' || normalizedPath.startsWith('/api/'))
+  ) {
+    normalizedPath = normalizedPath.slice(4) || '/'
+  }
+  return `${normalizedBase}${normalizedPath}`
+}
+
 const TOKEN_STORAGE_KEY = 'mk_studio_access_token'
 
 export function getAccessToken(): string | null {
@@ -112,7 +125,7 @@ export async function apiRequest<T>(
     }
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(buildApiUrl(path), {
     ...options,
     headers,
   })
@@ -183,7 +196,7 @@ export async function apiRequestBlob(
     }
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(buildApiUrl(path), {
     ...options,
     headers,
   })

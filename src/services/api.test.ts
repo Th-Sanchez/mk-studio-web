@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ApiError,
   UNAUTHORIZED_EVENT,
   apiRequest,
   apiRequestBlob,
+  buildApiUrl,
   formatRateLimitMessage,
   getAccessToken,
   getValidAccessToken,
@@ -11,6 +12,13 @@ import {
   parseRetryAfterSeconds,
   setAccessToken,
 } from './api'
+import { fetchMonthlyBilling } from './billingService'
+import { listTrainingSessions } from './scheduleService'
+import { listTeamUsers } from './userService'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 function makeJwt(expSeconds: number): string {
   const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))
@@ -178,5 +186,45 @@ describe('apiRequestBlob', () => {
     expect(listener).toHaveBeenCalledTimes(1)
 
     window.removeEventListener(UNAUTHORIZED_EVENT, listener)
+  })
+})
+
+describe('buildApiUrl', () => {
+  it('concatena base e path sem duplicar o prefixo /api', () => {
+    expect(buildApiUrl('/admin/users', 'http://localhost:8080/api')).toBe(
+      'http://localhost:8080/api/admin/users',
+    )
+    expect(buildApiUrl('/api/admin/users', 'http://localhost:8080/api')).toBe(
+      'http://localhost:8080/api/admin/users',
+    )
+    expect(buildApiUrl('/api/admin/users', 'https://api.example.com/api/')).toBe(
+      'https://api.example.com/api/admin/users',
+    )
+    expect(buildApiUrl('admin/sessions', 'http://localhost:8080/api')).toBe(
+      'http://localhost:8080/api/admin/sessions',
+    )
+  })
+
+  it('envia requisições dos serviços de equipe, agenda e financeiro sem /api/api/', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        new Response(JSON.stringify({}), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    )
+
+    await listTeamUsers()
+    await listTrainingSessions()
+    await fetchMonthlyBilling()
+
+    const calledUrls = fetchSpy.mock.calls.map(([input]) => String(input))
+    expect(calledUrls).toHaveLength(3)
+    expect(calledUrls[0]).toMatch(/\/api\/admin\/users$/)
+    expect(calledUrls[1]).toMatch(/\/api\/admin\/sessions$/)
+    expect(calledUrls[2]).toMatch(/\/api\/admin\/payments$/)
+    for (const url of calledUrls) {
+      expect(url).not.toContain('/api/api/')
+    }
   })
 })
