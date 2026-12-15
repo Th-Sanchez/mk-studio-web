@@ -6,11 +6,9 @@ import {
   apiRequestBlob,
   buildApiUrl,
   formatRateLimitMessage,
-  getAccessToken,
-  getValidAccessToken,
+  getCsrfTokenFromCookie,
   parseContentDispositionFilename,
   parseRetryAfterSeconds,
-  setAccessToken,
 } from './api'
 import { fetchMonthlyBilling } from './billingService'
 import { listTrainingSessions } from './scheduleService'
@@ -18,16 +16,8 @@ import { listTeamUsers } from './userService'
 
 afterEach(() => {
   vi.restoreAllMocks()
+  document.cookie = 'mk_csrf_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'
 })
-
-function makeJwt(expSeconds: number): string {
-  const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))
-  const payload = btoa(JSON.stringify({ sub: 'user-1', exp: expSeconds }))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '')
-  return `${header}.${payload}.signature`
-}
 
 describe('parseRetryAfterSeconds', () => {
   it('converte inteiro positivo em segundos', () => {
@@ -74,35 +64,69 @@ describe('formatRateLimitMessage', () => {
   })
 })
 
-describe('getValidAccessToken', () => {
-  it('retorna o token quando exp está no futuro', () => {
-    const token = makeJwt(Math.floor(Date.now() / 1000) + 3600)
-    setAccessToken(token)
-    expect(getValidAccessToken()).toBe(token)
-  })
-
-  it('limpa e retorna null quando o token está expirado ou malformado', () => {
-    const expired = makeJwt(Math.floor(Date.now() / 1000) - 10)
-    setAccessToken(expired)
-    expect(getValidAccessToken()).toBeNull()
-    expect(getAccessToken()).toBeNull()
-
-    setAccessToken('token-invalido')
-    expect(getValidAccessToken()).toBeNull()
-    expect(getAccessToken()).toBeNull()
+describe('getCsrfTokenFromCookie', () => {
+  it('lê o token CSRF do cookie mk_csrf_token e retorna null quando ausente', () => {
+    expect(getCsrfTokenFromCookie()).toBeNull()
+    document.cookie = 'mk_csrf_token=csrf-abc-123; path=/'
+    expect(getCsrfTokenFromCookie()).toBe('csrf-abc-123')
   })
 })
 
 describe('apiRequest', () => {
-  it('dispara UNAUTHORIZED_EVENT em 401 autenticado e lança ApiError', async () => {
+  it('tenta refresh em 401 autenticado, renova e repete a requisição sem deslogar', async () => {
+    document.cookie = 'mk_csrf_token=csrf-inicial; path=/'
     const listener = vi.fn()
     window.addEventListener(UNAUTHORIZED_EVENT, listener)
 
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ status: 401, message: 'Não autorizado' }), {
-        status: 401,
-        headers: { 'Content-Type': 'application/json' },
-      }),
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: 401, message: 'Token expirado' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ accessToken: 'ignored', tokenType: 'Bearer', expiresIn: 900 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+
+    const res = await apiRequest<{ ok: boolean }>(
+      '/admin/students',
+      { method: 'POST', body: JSON.stringify({ test: true }) },
+      true,
+    )
+
+    expect(res).toEqual({ ok: true })
+    expect(listener).not.toHaveBeenCalled()
+    expect(fetchSpy).toHaveBeenCalledTimes(3)
+    const [, firstInit] = fetchSpy.mock.calls[0]
+    expect(firstInit?.credentials).toBe('include')
+    const firstHeaders = new Headers(firstInit?.headers)
+    expect(firstHeaders.get('X-XSRF-TOKEN')).toBe('csrf-inicial')
+    expect(firstHeaders.has('Authorization')).toBe(false)
+
+    window.removeEventListener(UNAUTHORIZED_EVENT, listener)
+  })
+
+  it('dispara UNAUTHORIZED_EVENT quando refresh falha após 401 autenticado e lança ApiError', async () => {
+    const listener = vi.fn()
+    window.addEventListener(UNAUTHORIZED_EVENT, listener)
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ status: 401, message: 'Não autorizado' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        }),
     )
 
     await expect(apiRequest('/admin/students', {}, true)).rejects.toMatchObject({
@@ -173,11 +197,12 @@ describe('apiRequestBlob', () => {
     const listener = vi.fn()
     window.addEventListener(UNAUTHORIZED_EVENT, listener)
 
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ status: 401, message: 'Token expirado' }), {
-        status: 401,
-        headers: { 'Content-Type': 'application/json' },
-      }),
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ status: 401, message: 'Token expirado' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        }),
     )
 
     await expect(apiRequestBlob('/admin/students/123/pdf', {}, true)).rejects.toMatchObject({

@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { ApiError } from '../services/api'
-import { getStoredAdminUser, logoutAdmin } from '../services/authService'
+import { clearLocalSession, getStoredAdminUser, logoutAdmin } from '../services/authService'
 import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS_LABELS,
@@ -105,7 +105,7 @@ export function BillingPage() {
       } catch (err) {
         if (!active) return
         if (err instanceof ApiError && err.status === 401) {
-          logoutAdmin()
+          clearLocalSession()
           navigate('/login', { replace: true })
           return
         }
@@ -271,7 +271,7 @@ export function BillingPage() {
             <button
               type="button"
               onClick={() => {
-                logoutAdmin()
+                void logoutAdmin()
                 navigate('/login', { replace: true })
               }}
               title="Sair"

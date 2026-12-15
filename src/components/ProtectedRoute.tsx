@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
-import { getAccessToken, getValidAccessToken } from '../services/api'
 import {
+  type AuthenticatedUser,
+  clearLocalSession,
+  fetchCurrentSession,
   getStoredAdminUser,
   isInstructorUser,
-  logoutAdmin,
+  isSessionVerified,
 } from '../services/authService'
 
 interface ProtectedRouteProps {
@@ -12,23 +14,65 @@ interface ProtectedRouteProps {
   requireAdmin?: boolean
 }
 
-export function ProtectedRoute({ children, requireAdmin = false }: ProtectedRouteProps) {
-  const hadToken = getAccessToken() !== null
-  const token = getValidAccessToken()
-  const location = useLocation()
+type SessionCheckStatus = 'checking' | 'authenticated' | 'unauthenticated'
 
-  if (!token) {
-    logoutAdmin()
+export function ProtectedRoute({ children, requireAdmin = false }: ProtectedRouteProps) {
+  const location = useLocation()
+  const [hadStoredUser] = useState(() => getStoredAdminUser() !== null)
+  const [status, setStatus] = useState<SessionCheckStatus>(() =>
+    isSessionVerified() ? 'authenticated' : 'checking',
+  )
+  const [user, setUser] = useState<AuthenticatedUser | null>(() => getStoredAdminUser())
+
+  const alreadyVerified = isSessionVerified()
+  const effectiveStatus: SessionCheckStatus = alreadyVerified ? 'authenticated' : status
+  const effectiveUser = alreadyVerified ? getStoredAdminUser() : user
+
+  useEffect(() => {
+    if (alreadyVerified) {
+      return
+    }
+
+    let active = true
+    fetchCurrentSession().then((resolvedUser) => {
+      if (!active) return
+      if (resolvedUser) {
+        setUser(resolvedUser)
+        setStatus('authenticated')
+      } else {
+        clearLocalSession()
+        setUser(null)
+        setStatus('unauthenticated')
+      }
+    })
+
+    return () => {
+      active = false
+    }
+  }, [alreadyVerified, location.pathname])
+
+  if (effectiveStatus === 'checking') {
+    return (
+      <div
+        role="status"
+        className="flex min-h-screen items-center justify-center bg-mk-canvas px-4 text-sm text-mk-stone dark:bg-mk-ink dark:text-mk-stone-dark"
+      >
+        Verificando sessão...
+      </div>
+    )
+  }
+
+  if (effectiveStatus === 'unauthenticated') {
     return (
       <Navigate
         to="/login"
-        state={{ from: location.pathname, sessionExpired: hadToken }}
+        state={{ from: location.pathname, sessionExpired: hadStoredUser }}
         replace
       />
     )
   }
 
-  if (requireAdmin && isInstructorUser(getStoredAdminUser())) {
+  if (requireAdmin && isInstructorUser(effectiveUser)) {
     return <Navigate to="/alunos" replace />
   }
 

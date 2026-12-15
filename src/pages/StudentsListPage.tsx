@@ -117,7 +117,7 @@ export function StudentsListPage() {
   }
 
   function handleLogout() {
-    logoutAdmin()
+    void logoutAdmin()
     navigate('/login', { replace: true })
   }
 

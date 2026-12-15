@@ -1,4 +1,4 @@
-import { apiRequest, clearAccessToken, setAccessToken } from './api'
+import { apiRequest, clearLegacyAccessToken } from './api'
 
 const USER_STORAGE_KEY = 'mk_studio_admin_user'
 
@@ -31,14 +31,39 @@ export interface AuthMessageResponse {
   message: string
 }
 
+let sessionVerified = false
+
+export function isSessionVerified(): boolean {
+  return sessionVerified
+}
+
+/** Utilitário para isolar estado em memória entre testes unitários. */
+export function resetSessionStateForTests(): void {
+  sessionVerified = false
+}
+
 export async function loginAdmin(email: string, password: string): Promise<LoginResponse> {
   const response = await apiRequest<LoginResponse>('/auth/login', {
     method: 'POST',
     body: JSON.stringify({ email, password }),
   })
-  setAccessToken(response.accessToken)
+  clearLegacyAccessToken()
   localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(response.user))
+  sessionVerified = true
   return response
+}
+
+export async function fetchCurrentSession(): Promise<AuthenticatedUser | null> {
+  try {
+    const user = await apiRequest<AuthenticatedUser>('/auth/me', {}, true)
+    clearLegacyAccessToken()
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user))
+    sessionVerified = true
+    return user
+  } catch {
+    clearLocalSession()
+    return null
+  }
 }
 
 export function changeAdminPassword(
@@ -72,9 +97,19 @@ export function confirmPasswordReset(
   })
 }
 
-export function logoutAdmin(): void {
-  clearAccessToken()
+export function clearLocalSession(): void {
+  sessionVerified = false
+  clearLegacyAccessToken()
   localStorage.removeItem(USER_STORAGE_KEY)
+}
+
+export async function logoutAdmin(): Promise<void> {
+  clearLocalSession()
+  try {
+    await apiRequest<AuthMessageResponse>('/auth/logout', { method: 'POST' }, false)
+  } catch {
+    // Sessão local já limpa; falhas de rede no logout remoto não devem bloquear o usuário.
+  }
 }
 
 export function getStoredAdminUser(): AuthenticatedUser | null {

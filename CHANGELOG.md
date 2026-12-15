@@ -6,6 +6,9 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e es
 
 ## [Unreleased]
 
+### Security
+- Autenticação migrada de `localStorage` para cookies `HttpOnly` first-party (`vercel.json` e `vite.config.ts` com proxy `/api`), validação de sessão via `GET /api/auth/me` em `ProtectedRoute`, renovação automática silenciosa via `POST /api/auth/refresh` e envio automático do cabeçalho CSRF `X-XSRF-TOKEN` (`PEL-21`).
+
 ### Fixed
 - Removida a duplicação do prefixo `/api/api/` nas chamadas de equipe (`/admin/users`), agenda (`/admin/sessions`) e financeiro (`/admin/payments`), além de normalização defensiva de URL no cliente HTTP (`buildApiUrl`).
 

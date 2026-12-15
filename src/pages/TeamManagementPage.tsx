@@ -5,6 +5,7 @@ import { ThemeToggle } from '../components/ThemeToggle'
 import { ApiError } from '../services/api'
 import {
   USER_ROLE_LABELS,
+  clearLocalSession,
   getStoredAdminUser,
   logoutAdmin,
   type UserRole,
@@ -46,7 +47,7 @@ export function TeamManagementPage() {
       } catch (err) {
         if (!active) return
         if (err instanceof ApiError && err.status === 401) {
-          logoutAdmin()
+          clearLocalSession()
           navigate('/login', { replace: true })
           return
         }
@@ -170,7 +171,7 @@ export function TeamManagementPage() {
             <button
               type="button"
               onClick={() => {
-                logoutAdmin()
+                void logoutAdmin()
                 navigate('/login', { replace: true })
               }}
               title="Sair"

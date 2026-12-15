@@ -3,17 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProtectedRoute } from '../components/ProtectedRoute'
+import * as authService from '../services/authService'
 import * as billingService from '../services/billingService'
 import type { MonthlyBillingSummary, PaymentItem } from '../services/billingService'
 import * as studentService from '../services/studentService'
 import { BillingPage } from './BillingPage'
-
-function buildFakeJwt(expOffsetSeconds = 3600): string {
-  const payload = btoa(
-    JSON.stringify({ exp: Math.floor(Date.now() / 1000) + expOffsetSeconds }),
-  )
-  return `header.${payload}.sig`
-}
 
 function makePayment(overrides: Partial<PaymentItem> = {}): PaymentItem {
   return {
@@ -67,7 +61,7 @@ describe('BillingPage', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     localStorage.clear()
-    localStorage.setItem('mk_studio_access_token', buildFakeJwt())
+    authService.resetSessionStateForTests()
     localStorage.setItem(
       'mk_studio_admin_user',
       JSON.stringify({
@@ -175,15 +169,14 @@ describe('BillingPage', () => {
   })
 
   it('redireciona INSTRUCTOR que tenta acessar /financeiro para /alunos', async () => {
-    localStorage.setItem(
-      'mk_studio_admin_user',
-      JSON.stringify({
-        id: 'inst-1',
-        name: 'Camila Instrutora',
-        email: 'camila@mkstudio.local',
-        role: 'INSTRUCTOR',
-      }),
-    )
+    const instructor = {
+      id: 'inst-1',
+      name: 'Camila Instrutora',
+      email: 'camila@mkstudio.local',
+      role: 'INSTRUCTOR',
+    }
+    localStorage.setItem('mk_studio_admin_user', JSON.stringify(instructor))
+    vi.spyOn(authService, 'fetchCurrentSession').mockResolvedValue(instructor)
 
     render(
       <MemoryRouter initialEntries={['/financeiro']}>

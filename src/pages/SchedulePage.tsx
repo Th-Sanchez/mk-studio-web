@@ -17,6 +17,7 @@ import {
 import { ThemeToggle } from '../components/ThemeToggle'
 import { ApiError } from '../services/api'
 import {
+  clearLocalSession,
   getStoredAdminUser,
   isInstructorUser,
   logoutAdmin,
@@ -119,7 +120,7 @@ export function SchedulePage() {
       } catch (err) {
         if (!active) return
         if (err instanceof ApiError && err.status === 401) {
-          logoutAdmin()
+          clearLocalSession()
           navigate('/login', { replace: true })
           return
         }
@@ -305,7 +306,7 @@ export function SchedulePage() {
             <button
               type="button"
               onClick={() => {
-                logoutAdmin()
+                void logoutAdmin()
                 navigate('/login', { replace: true })
               }}
               title="Sair"

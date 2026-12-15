@@ -41,10 +41,16 @@ function digitsOnly(value: string): string {
   return value.replace(/\D/g, '')
 }
 
-function jsonResponse(route: Route, status: number, body: unknown) {
+function jsonResponse(
+  route: Route,
+  status: number,
+  body: unknown,
+  extraHeaders: Record<string, string> = {},
+) {
   return route.fulfill({
     status,
     contentType: 'application/json',
+    headers: extraHeaders,
     body: JSON.stringify(body),
   })
 }
@@ -58,6 +64,8 @@ export async function installMockApi(
   const trainingNotesByStudent = new Map<string, TrainingNoteItem[]>()
   let nextSeq = 1
   let adminPassword = 'senha123'
+  let authenticatedSession = false
+  const csrfToken = 'e2e-csrf-token'
   const validResetTokens = new Set<string>(['e2e-reset-token'])
 
   await page.route('https://viacep.com.br/ws/*/json/', (route) =>
@@ -179,21 +187,70 @@ export async function installMockApi(
     if (method === 'POST' && path === '/auth/login') {
       const { email, password } = request.postDataJSON() as { email: string; password: string }
       if (email === 'personal@mkstudio.com' && password === adminPassword) {
-        return jsonResponse(route, 200, {
-          accessToken: makeValidJwt(),
-          tokenType: 'Bearer',
-          expiresIn: 3600,
-          user: {
-            id: '00000000-0000-0000-0000-000000000001',
-            name: 'Personal MK',
-            email,
-            role: 'ADMIN',
+        authenticatedSession = true
+        return jsonResponse(
+          route,
+          200,
+          {
+            accessToken: makeValidJwt(),
+            tokenType: 'Bearer',
+            expiresIn: 900,
+            user: {
+              id: '00000000-0000-0000-0000-000000000001',
+              name: 'Personal MK',
+              email,
+              role: 'ADMIN',
+            },
           },
-        })
+          {
+            'Set-Cookie': `mk_csrf_token=${csrfToken}; Path=/`,
+          },
+        )
       }
       return jsonResponse(route, 401, {
         status: 401,
         message: 'E-mail ou senha inválidos.',
+      })
+    }
+
+    if (method === 'POST' && path === '/auth/refresh') {
+      if (!authenticatedSession || options?.forceAdminUnauthorized) {
+        return jsonResponse(route, 401, { status: 401, message: 'Sessão expirada.' })
+      }
+      return jsonResponse(
+        route,
+        200,
+        {
+          accessToken: makeValidJwt(),
+          tokenType: 'Bearer',
+          expiresIn: 900,
+          user: {
+            id: '00000000-0000-0000-0000-000000000001',
+            name: 'Personal MK',
+            email: 'personal@mkstudio.com',
+            role: 'ADMIN',
+          },
+        },
+        {
+          'Set-Cookie': `mk_csrf_token=${csrfToken}; Path=/`,
+        },
+      )
+    }
+
+    if (method === 'POST' && path === '/auth/logout') {
+      authenticatedSession = false
+      return jsonResponse(route, 200, { message: 'Sessão encerrada com sucesso.' })
+    }
+
+    if (method === 'GET' && path === '/auth/me') {
+      if (!authenticatedSession || options?.forceAdminUnauthorized) {
+        return jsonResponse(route, 401, { status: 401, message: 'Não autorizado.' })
+      }
+      return jsonResponse(route, 200, {
+        id: '00000000-0000-0000-0000-000000000001',
+        name: 'Personal MK',
+        email: 'personal@mkstudio.com',
+        role: 'ADMIN',
       })
     }
 
@@ -223,9 +280,11 @@ export async function installMockApi(
     }
 
     if (method === 'POST' && path === '/auth/change-password') {
-      const auth = request.headers()['authorization']
-      if (!auth || !auth.startsWith('Bearer ')) {
+      if (options?.forceAdminUnauthorized || !authenticatedSession) {
         return jsonResponse(route, 401, { status: 401, message: 'Não autorizado.' })
+      }
+      if (request.headers()['x-xsrf-token'] !== csrfToken) {
+        return jsonResponse(route, 403, { status: 403, message: 'Falha na validação CSRF.' })
       }
       const { currentPassword, newPassword } = request.postDataJSON() as {
         currentPassword: string
@@ -239,9 +298,13 @@ export async function installMockApi(
     }
 
     if (path.startsWith('/admin/')) {
-      const auth = request.headers()['authorization']
-      if (options?.forceAdminUnauthorized || !auth || !auth.startsWith('Bearer ')) {
+      if (options?.forceAdminUnauthorized || !authenticatedSession) {
         return jsonResponse(route, 401, { status: 401, message: 'Não autorizado.' })
+      }
+      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+        if (request.headers()['x-xsrf-token'] !== csrfToken) {
+          return jsonResponse(route, 403, { status: 403, message: 'Falha na validação CSRF.' })
+        }
       }
 
       if (method === 'GET' && path === '/admin/students/summary') {

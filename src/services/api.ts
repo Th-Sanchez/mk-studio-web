@@ -1,5 +1,10 @@
 const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') || 'http://localhost:8080/api'
+  import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') || '/api'
+
+export const LEGACY_TOKEN_STORAGE_KEY = 'mk_studio_access_token'
+const CSRF_COOKIE_NAME = 'mk_csrf_token'
+const CSRF_HEADER_NAME = 'X-XSRF-TOKEN'
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
 /** Concatena base URL e path evitando duplicação do sufixo `/api`. */
 export function buildApiUrl(path: string, baseUrl: string = API_BASE_URL): string {
@@ -14,50 +19,34 @@ export function buildApiUrl(path: string, baseUrl: string = API_BASE_URL): strin
   return `${normalizedBase}${normalizedPath}`
 }
 
-const TOKEN_STORAGE_KEY = 'mk_studio_access_token'
-
-export function getAccessToken(): string | null {
-  return localStorage.getItem(TOKEN_STORAGE_KEY)
+export function clearLegacyAccessToken(): void {
+  localStorage.removeItem(LEGACY_TOKEN_STORAGE_KEY)
 }
 
-export function setAccessToken(token: string): void {
-  localStorage.setItem(TOKEN_STORAGE_KEY, token)
+/** Lê o token CSRF do cookie legível por JS (`mk_csrf_token`) para o padrão Double-Submit Cookie. */
+export function getCsrfTokenFromCookie(): string | null {
+  if (typeof document === 'undefined' || !document.cookie) {
+    return null
+  }
+  const cookies = document.cookie.split(';')
+  for (const rawCookie of cookies) {
+    const idx = rawCookie.indexOf('=')
+    if (idx <= 0) continue
+    const name = rawCookie.slice(0, idx).trim()
+    if (name !== CSRF_COOKIE_NAME) continue
+    const rawValue = rawCookie.slice(idx + 1).trim()
+    if (!rawValue) return null
+    try {
+      return decodeURIComponent(rawValue)
+    } catch {
+      return rawValue
+    }
+  }
+  return null
 }
 
-export function clearAccessToken(): void {
-  localStorage.removeItem(TOKEN_STORAGE_KEY)
-}
-
-/** Evento disparado quando uma chamada autenticada recebe 401 (token inválido/expirado). */
+/** Evento disparado quando uma chamada autenticada falha mesmo após tentativa de refresh. */
 export const UNAUTHORIZED_EVENT = 'mk-studio:unauthorized'
-
-/** Margem para considerar o token expirado um pouco antes do `exp` real. */
-const EXPIRATION_SKEW_SECONDS = 30
-
-function decodeTokenExpiration(token: string): number | null {
-  try {
-    const payload = token.split('.')[1]
-    if (!payload) return null
-    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/')
-    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=')
-    const claims = JSON.parse(atob(padded)) as { exp?: unknown }
-    return typeof claims.exp === 'number' ? claims.exp : null
-  } catch {
-    return null
-  }
-}
-
-/** Retorna o token apenas se existir e ainda não tiver expirado; caso contrário, limpa-o. */
-export function getValidAccessToken(): string | null {
-  const token = getAccessToken()
-  if (!token) return null
-  const exp = decodeTokenExpiration(token)
-  if (exp === null || exp - EXPIRATION_SKEW_SECONDS <= Date.now() / 1000) {
-    clearAccessToken()
-    return null
-  }
-  return token
-}
 
 export interface ApiErrorPayload {
   timestamp?: string
@@ -108,57 +97,126 @@ export function formatRateLimitMessage(retryAfterSeconds?: number): string {
   return `Muitas tentativas em pouco tempo. Tente novamente em ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}.`
 }
 
+let inFlightRefresh: Promise<boolean> | null = null
+
+function isAuthLifecyclePath(path: string): boolean {
+  const normalized = (path.startsWith('/') ? path : `/${path}`).replace(/^\/api(?=\/|$)/, '')
+  return (
+    normalized === '/auth/login' ||
+    normalized === '/auth/refresh' ||
+    normalized === '/auth/logout'
+  )
+}
+
+async function tryRefreshSession(): Promise<boolean> {
+  if (inFlightRefresh) {
+    return inFlightRefresh
+  }
+
+  inFlightRefresh = (async () => {
+    try {
+      const headers = new Headers()
+      const csrfToken = getCsrfTokenFromCookie()
+      if (csrfToken) {
+        headers.set(CSRF_HEADER_NAME, csrfToken)
+      }
+      const response = await fetch(buildApiUrl('/auth/refresh'), {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+      })
+      return response.ok
+    } catch {
+      return false
+    } finally {
+      inFlightRefresh = null
+    }
+  })()
+
+  return inFlightRefresh
+}
+
+function buildRequestHeaders(options: RequestInit, withJsonContentType: boolean): Headers {
+  const headers = new Headers(options.headers)
+  if (withJsonContentType && !headers.has('Content-Type') && options.body) {
+    headers.set('Content-Type', 'application/json')
+  }
+  const method = (options.method ?? 'GET').toUpperCase()
+  if (MUTATING_METHODS.has(method) && !headers.has(CSRF_HEADER_NAME)) {
+    const csrfToken = getCsrfTokenFromCookie()
+    if (csrfToken) {
+      headers.set(CSRF_HEADER_NAME, csrfToken)
+    }
+  }
+  return headers
+}
+
+async function parseErrorAndThrow(
+  response: Response,
+  authenticated: boolean,
+): Promise<never> {
+  if (authenticated && response.status === 401) {
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
+  }
+  const isJson = response.headers.get('content-type')?.includes('application/json')
+  const data = isJson ? await response.json() : null
+  const retryAfterSeconds =
+    response.status === 429
+      ? parseRetryAfterSeconds(response.headers.get('Retry-After'))
+      : undefined
+  const message =
+    response.status === 429
+      ? retryAfterSeconds !== undefined
+        ? formatRateLimitMessage(retryAfterSeconds)
+        : data?.message || formatRateLimitMessage()
+      : data?.message || `Erro HTTP ${response.status}`
+  throw new ApiError({
+    status: response.status,
+    message,
+    fieldErrors: data?.fieldErrors,
+    retryAfterSeconds,
+  })
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
   authenticated = false,
 ): Promise<T> {
-  const headers = new Headers(options.headers)
-  if (!headers.has('Content-Type') && options.body) {
-    headers.set('Content-Type', 'application/json')
-  }
+  return executeApiRequest<T>(path, options, authenticated, false)
+}
 
-  if (authenticated) {
-    const token = getAccessToken()
-    if (token) {
-      headers.set('Authorization', `Bearer ${token}`)
-    }
-  }
+async function executeApiRequest<T>(
+  path: string,
+  options: RequestInit,
+  authenticated: boolean,
+  hasRetried: boolean,
+): Promise<T> {
+  const headers = buildRequestHeaders(options, true)
 
   const response = await fetch(buildApiUrl(path), {
     ...options,
+    credentials: 'include',
     headers,
   })
+
+  if (authenticated && response.status === 401 && !hasRetried && !isAuthLifecyclePath(path)) {
+    const refreshed = await tryRefreshSession()
+    if (refreshed) {
+      return executeApiRequest<T>(path, options, authenticated, true)
+    }
+  }
 
   if (response.status === 204) {
     return undefined as T
   }
 
-  const isJson = response.headers.get('content-type')?.includes('application/json')
-  const data = isJson ? await response.json() : null
-
   if (!response.ok) {
-    if (authenticated && response.status === 401) {
-      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
-    }
-    const retryAfterSeconds =
-      response.status === 429
-        ? parseRetryAfterSeconds(response.headers.get('Retry-After'))
-        : undefined
-    const message =
-      response.status === 429
-        ? retryAfterSeconds !== undefined
-          ? formatRateLimitMessage(retryAfterSeconds)
-          : data?.message || formatRateLimitMessage()
-        : data?.message || `Erro HTTP ${response.status}`
-    throw new ApiError({
-      status: response.status,
-      message,
-      fieldErrors: data?.fieldErrors,
-      retryAfterSeconds,
-    })
+    await parseErrorAndThrow(response, authenticated)
   }
 
+  const isJson = response.headers.get('content-type')?.includes('application/json')
+  const data = isJson ? await response.json() : null
   return data as T
 }
 
@@ -188,41 +246,32 @@ export async function apiRequestBlob(
   options: RequestInit = {},
   authenticated = false,
 ): Promise<BlobResponse> {
-  const headers = new Headers(options.headers)
-  if (authenticated) {
-    const token = getAccessToken()
-    if (token) {
-      headers.set('Authorization', `Bearer ${token}`)
-    }
-  }
+  return executeApiRequestBlob(path, options, authenticated, false)
+}
+
+async function executeApiRequestBlob(
+  path: string,
+  options: RequestInit,
+  authenticated: boolean,
+  hasRetried: boolean,
+): Promise<BlobResponse> {
+  const headers = buildRequestHeaders(options, false)
 
   const response = await fetch(buildApiUrl(path), {
     ...options,
+    credentials: 'include',
     headers,
   })
 
-  if (!response.ok) {
-    if (authenticated && response.status === 401) {
-      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
+  if (authenticated && response.status === 401 && !hasRetried && !isAuthLifecyclePath(path)) {
+    const refreshed = await tryRefreshSession()
+    if (refreshed) {
+      return executeApiRequestBlob(path, options, authenticated, true)
     }
-    const isJson = response.headers.get('content-type')?.includes('application/json')
-    const data = isJson ? await response.json() : null
-    const retryAfterSeconds =
-      response.status === 429
-        ? parseRetryAfterSeconds(response.headers.get('Retry-After'))
-        : undefined
-    const message =
-      response.status === 429
-        ? retryAfterSeconds !== undefined
-          ? formatRateLimitMessage(retryAfterSeconds)
-          : data?.message || formatRateLimitMessage()
-        : data?.message || `Erro HTTP ${response.status}`
-    throw new ApiError({
-      status: response.status,
-      message,
-      fieldErrors: data?.fieldErrors,
-      retryAfterSeconds,
-    })
+  }
+
+  if (!response.ok) {
+    await parseErrorAndThrow(response, authenticated)
   }
 
   return {

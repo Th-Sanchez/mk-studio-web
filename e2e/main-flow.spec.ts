@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { MOCK_TERMS, installMockApi, makeValidJwt } from './mockApi'
+import { MOCK_TERMS, installMockApi } from './mockApi'
 
 test.describe('Fluxo principal MK Studio', () => {
   test('fluxo completo: cadastro público, login, listagem, avaliação, status e download de PDF', async ({
@@ -81,6 +81,8 @@ test.describe('Fluxo principal MK Studio', () => {
 
     await expect(page).toHaveURL(/\/alunos$/)
     await expect(page.getByRole('link', { name: 'Maria Silva' })).toBeVisible()
+    const tokenInStorage = await page.evaluate(() => localStorage.getItem('mk_studio_access_token'))
+    expect(tokenInStorage).toBeNull()
 
     // Busca e abre o dossiê do aluno (/alunos/:id)
     await page.getByPlaceholder('Buscar aluno por nome ou WhatsApp...').fill('Maria')
@@ -155,10 +157,17 @@ test.describe('Fluxo principal MK Studio', () => {
     page,
   }) => {
     await installMockApi(page, { forceAdminUnauthorized: true })
-    const validToken = makeValidJwt()
-    await page.addInitScript((token) => {
-      localStorage.setItem('mk_studio_access_token', token)
-    }, validToken)
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'mk_studio_admin_user',
+        JSON.stringify({
+          id: '00000000-0000-0000-0000-000000000001',
+          name: 'Personal MK',
+          email: 'personal@mkstudio.com',
+          role: 'ADMIN',
+        }),
+      )
+    })
 
     await page.goto('/alunos')
     await expect(page).toHaveURL(/\/login$/)
@@ -166,7 +175,9 @@ test.describe('Fluxo principal MK Studio', () => {
       page.getByText('Sua sessão expirou. Entre novamente para continuar.'),
     ).toBeVisible()
 
+    const storedUser = await page.evaluate(() => localStorage.getItem('mk_studio_admin_user'))
     const storedToken = await page.evaluate(() => localStorage.getItem('mk_studio_access_token'))
+    expect(storedUser).toBeNull()
     expect(storedToken).toBeNull()
   })
 

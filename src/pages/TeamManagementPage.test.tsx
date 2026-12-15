@@ -2,17 +2,11 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as authService from '../services/authService'
 import * as userService from '../services/userService'
 import type { TeamUser } from '../services/userService'
 import { ProtectedRoute } from '../components/ProtectedRoute'
 import { TeamManagementPage } from './TeamManagementPage'
-
-function buildFakeJwt(expOffsetSeconds = 3600): string {
-  const payload = btoa(
-    JSON.stringify({ exp: Math.floor(Date.now() / 1000) + expOffsetSeconds }),
-  )
-  return `header.${payload}.sig`
-}
 
 function makeUsers(): TeamUser[] {
   return [
@@ -39,7 +33,7 @@ describe('TeamManagementPage', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     localStorage.clear()
-    localStorage.setItem('mk_studio_access_token', buildFakeJwt())
+    authService.resetSessionStateForTests()
     localStorage.setItem(
       'mk_studio_admin_user',
       JSON.stringify({
@@ -107,15 +101,14 @@ describe('TeamManagementPage', () => {
   })
 
   it('redireciona instrutor que tenta acessar /equipe para /alunos', async () => {
-    localStorage.setItem(
-      'mk_studio_admin_user',
-      JSON.stringify({
-        id: 'user-inst-1',
-        name: 'Camila Instrutora',
-        email: 'camila@mkstudio.local',
-        role: 'INSTRUCTOR',
-      }),
-    )
+    const instructor = {
+      id: 'user-inst-1',
+      name: 'Camila Instrutora',
+      email: 'camila@mkstudio.local',
+      role: 'INSTRUCTOR',
+    }
+    localStorage.setItem('mk_studio_admin_user', JSON.stringify(instructor))
+    vi.spyOn(authService, 'fetchCurrentSession').mockResolvedValue(instructor)
 
     render(
       <MemoryRouter initialEntries={['/equipe']}>

@@ -1,12 +1,12 @@
 import { useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { UNAUTHORIZED_EVENT } from '../services/api'
-import { logoutAdmin } from '../services/authService'
+import { clearLocalSession } from '../services/authService'
 
 /**
  * Trata de forma centralizada a perda de sessão: qualquer chamada autenticada que
- * receba 401 dispara {@link UNAUTHORIZED_EVENT}; aqui o usuário é deslogado e
- * redirecionado para o login, voltando à página atual depois de entrar novamente.
+ * receba 401 (após eventual tentativa de refresh) dispara {@link UNAUTHORIZED_EVENT};
+ * aqui a sessão local é limpa e o usuário volta ao login.
  */
 export function SessionWatcher() {
   const navigate = useNavigate()
@@ -14,7 +14,7 @@ export function SessionWatcher() {
 
   useEffect(() => {
     function handleUnauthorized() {
-      logoutAdmin()
+      clearLocalSession()
       if (location.pathname === '/login') return
       navigate('/login', {
         replace: true,

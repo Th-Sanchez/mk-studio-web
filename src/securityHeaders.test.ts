@@ -22,7 +22,17 @@ describe('Security headers configuration', () => {
 
     expect(config.ignoreCommand).toContain('VERCEL_GIT_COMMIT_REF')
     expect(config.ignoreCommand).toContain('main')
+    expect(config.rewrites).toContainEqual({
+      source: '/api/:path*',
+      destination: 'https://mk-studio-api.onrender.com/api/:path*',
+    })
     expect(config.rewrites).toContainEqual({ source: '/(.*)', destination: '/index.html' })
+    const apiRewriteIdx =
+      config.rewrites?.findIndex((rule) => rule.source === '/api/:path*') ?? -1
+    const spaRewriteIdx =
+      config.rewrites?.findIndex((rule) => rule.source === '/(.*)') ?? -1
+    expect(apiRewriteIdx).toBeGreaterThanOrEqual(0)
+    expect(spaRewriteIdx).toBeGreaterThan(apiRewriteIdx)
     const catchAllRule = config.headers?.find((rule) => rule.source === '/(.*)')
     expect(catchAllRule).toBeDefined()
 
