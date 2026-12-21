@@ -88,13 +88,13 @@ function ChangePasswordModalContent({
         }
       }}
     >
-      <div className="w-full max-w-md rounded-[4px] border border-mk-hairline bg-white p-6 shadow-2xl dark:border-white/15 dark:bg-mk-charcoal">
+      <div className="w-full max-w-md rounded-xl border border-mk-rule bg-white p-6 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2">
-            <KeyRound className="h-4 w-4 text-mk-gold-text dark:text-mk-gold" />
+            <KeyRound className="h-4 w-4 text-mk-gold" aria-hidden="true" />
             <h2
               id="change-password-title"
-              className="font-serif text-lg font-semibold text-black dark:text-mk-ivory"
+              className="font-display text-lg font-medium text-mk-ink dark:text-mk-ivory"
             >
               Alterar Senha
             </h2>
@@ -103,13 +103,13 @@ function ChangePasswordModalContent({
             type="button"
             onClick={onClose}
             aria-label="Fechar"
-            className="rounded-[4px] p-1 text-mk-stone hover:text-black dark:text-mk-stone-dark dark:hover:text-mk-ivory"
+            className="rounded-lg p-1 text-mk-muted transition hover:bg-mk-surface hover:text-mk-ink dark:text-mk-dark-muted dark:hover:bg-mk-dark-elevated dark:hover:text-mk-ivory"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <p className="mt-1 text-xs text-mk-stone dark:text-mk-stone-dark">
+        <p className="mt-1 text-xs text-mk-muted dark:text-mk-dark-muted">
           Atualize sua senha de acesso ao painel administrativo.
         </p>
 
@@ -117,7 +117,7 @@ function ChangePasswordModalContent({
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-[4px] border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200"
+              className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{error}</span>
@@ -127,7 +127,7 @@ function ChangePasswordModalContent({
           <div>
             <label
               htmlFor="modal-current-password"
-              className="mb-1 block text-[10px] font-bold uppercase tracking-[0.16em] text-mk-stone dark:text-mk-stone-dark"
+              className="mb-1 block text-xs font-medium text-mk-muted dark:text-mk-dark-muted"
             >
               Senha atual
             </label>
@@ -139,14 +139,14 @@ function ChangePasswordModalContent({
               autoComplete="current-password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-black focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:focus:border-mk-gold"
+              className="w-full rounded-lg border border-mk-input bg-white px-3 py-2 text-sm text-mk-ink focus:border-mk-ink focus:outline-none dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:focus:border-mk-gold"
             />
           </div>
 
           <div>
             <label
               htmlFor="modal-new-password"
-              className="mb-1 block text-[10px] font-bold uppercase tracking-[0.16em] text-mk-stone dark:text-mk-stone-dark"
+              className="mb-1 block text-xs font-medium text-mk-muted dark:text-mk-dark-muted"
             >
               Nova senha
             </label>
@@ -158,14 +158,14 @@ function ChangePasswordModalContent({
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="Mín. 8 caracteres (letras e números)"
-              className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-black focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:focus:border-mk-gold"
+              className="w-full rounded-lg border border-mk-input bg-white px-3 py-2 text-sm text-mk-ink placeholder:text-mk-muted/60 focus:border-mk-ink focus:outline-none dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:placeholder:text-mk-dark-muted/60 dark:focus:border-mk-gold"
             />
           </div>
 
           <div>
             <label
               htmlFor="modal-confirm-password"
-              className="mb-1 block text-[10px] font-bold uppercase tracking-[0.16em] text-mk-stone dark:text-mk-stone-dark"
+              className="mb-1 block text-xs font-medium text-mk-muted dark:text-mk-dark-muted"
             >
               Confirmar nova senha
             </label>
@@ -176,7 +176,7 @@ function ChangePasswordModalContent({
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-black focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:focus:border-mk-gold"
+              className="w-full rounded-lg border border-mk-input bg-white px-3 py-2 text-sm text-mk-ink focus:border-mk-ink focus:outline-none dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:focus:border-mk-gold"
             />
           </div>
 
@@ -184,14 +184,14 @@ function ChangePasswordModalContent({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-[4px] border border-mk-hairline bg-white px-4 py-2 text-xs font-semibold uppercase tracking-wider text-mk-stone hover:text-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-stone-dark dark:hover:text-mk-ivory"
+              className="rounded-lg border border-mk-input bg-white px-4 py-2 text-xs font-medium text-mk-muted transition hover:bg-mk-surface hover:text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted dark:hover:text-mk-ivory"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-2 rounded-[4px] bg-mk-gold px-4 py-2 text-xs font-bold uppercase tracking-wider text-black transition hover:bg-mk-gold-hover disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-lg bg-mk-ink px-4 py-2 text-xs font-medium text-white transition hover:bg-mk-ink/90 disabled:opacity-60 dark:bg-mk-ivory dark:text-mk-ink dark:hover:bg-white"
             >
               {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>{submitting ? 'Salvando...' : 'Atualizar Senha'}</span>

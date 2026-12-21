@@ -3,20 +3,44 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-serif: "Bodoni Moda", Georgia, "Times New Roman", serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Geist", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-serif: "Geist", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
+  /* MK Studio 2.0 — Minimalist Architectural palette */
+  --color-mk-paper: #fdfcfc;
+  --color-mk-surface: #f4f3f1;
+  --color-mk-card: #ffffff;
+  --color-mk-rule: #e6e4e1;
+  --color-mk-input: #d6d3cf;
+  --color-mk-ink: #0a0a0a;
+  --color-mk-muted: #6b6b6b;
+
+  /* Soft graphite dark mode */
+  --color-mk-dark-bg: #0e0f11;
+  --color-mk-dark-surface: #16171a;
+  --color-mk-dark-elevated: #1f2125;
+  --color-mk-dark-rule: #2a2c31;
+  --color-mk-dark-muted: #9b9ea5;
+
+  /* Surgical brand & semantic accents */
   --color-mk-gold: #dda422;
   --color-mk-gold-hover: #c9921b;
   --color-mk-gold-text: #825b07;
-  --color-mk-alabaster: #faf8f4;
-  --color-mk-hairline: #e7e2d8;
-  --color-mk-obsidian: #000000;
-  --color-mk-charcoal: #0e0e10;
-  --color-mk-elevated: #17171a;
-  --color-mk-ivory: #f7f4ee;
-  --color-mk-stone: #5c5850;
-  --color-mk-stone-dark: #a39e93;
+  --color-mk-emerald: #0e9f6e;
+  --color-mk-amber: #d97706;
+  --color-mk-crimson: #e40014;
+
+  /* Legacy aliases remapped for harmony across all pages */
+  --color-mk-alabaster: #fdfcfc;
+  --color-mk-hairline: #e6e4e1;
+  --color-mk-obsidian: #0e0f11;
+  --color-mk-charcoal: #16171a;
+  --color-mk-elevated: #1f2125;
+  --color-mk-ivory: #f7f6f3;
+  --color-mk-stone: #6b6b6b;
+  --color-mk-stone-dark: #9b9ea5;
 }
 
 @layer base {
@@ -26,8 +50,14 @@
 
   h1,
   h2,
+  .font-display,
   .font-editorial {
-    font-family: var(--font-serif);
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
+  }
+
+  .font-mono {
+    font-variant-numeric: tabular-nums;
   }
 
   a:focus-visible,

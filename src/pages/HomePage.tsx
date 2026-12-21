@@ -10,54 +10,57 @@ export function HomePage() {
   }, [])
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-mk-alabaster px-4 py-10 transition-colors dark:bg-black">
-      <div className="relative w-full max-w-md rounded-[4px] border border-mk-hairline bg-white p-7 shadow-xs sm:p-10 dark:border-white/12 dark:bg-mk-charcoal">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-mk-paper px-4 py-10 transition-colors dark:bg-mk-dark-bg">
+      <div className="relative w-full max-w-md rounded-2xl border border-mk-rule bg-white p-7 sm:p-10 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
         <div className="absolute right-4 top-4">
           <ThemeToggle />
         </div>
 
         <div className="pt-2 text-center">
-          <p className="text-[10px] font-bold uppercase tracking-[0.26em] text-mk-gold-text dark:text-mk-gold">
-            Personal Training Exclusivo
+          <p className="text-xs font-medium text-mk-muted dark:text-mk-dark-muted">
+            Personal training exclusivo
           </p>
 
-          <h1 className="mt-3 font-serif text-4xl font-semibold tracking-[0.04em] text-black sm:text-5xl dark:text-mk-ivory">
+          <h1 className="mt-3 font-display text-3xl font-medium tracking-tight text-mk-ink sm:text-4xl dark:text-mk-ivory">
             MK STUDIO
           </h1>
 
-          <div className="mx-auto my-5 h-[1.5px] w-14 bg-mk-gold" />
+          <div className="mx-auto my-4 h-[2px] w-10 bg-mk-gold" />
 
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-mk-stone dark:text-mk-stone-dark">
-            Anamnese Online &amp; Gestão de Alunos
+          <p className="text-sm font-medium text-mk-ink dark:text-mk-ivory">
+            Anamnese online{' '}
+            <span className="font-normal text-mk-muted dark:text-mk-dark-muted">
+              &amp; gestão de alunos
+            </span>
           </p>
         </div>
 
-        <p className="mt-6 text-center text-sm leading-relaxed text-mk-stone dark:text-mk-stone-dark">
+        <p className="mt-5 text-center text-sm leading-relaxed text-mk-muted dark:text-mk-dark-muted">
           Preencha sua ficha de anamnese online para agilizarmos sua avaliação personalizada e
           garantirmos um atendimento seguro e sob medida.
         </p>
 
-        <div className="mt-8 space-y-3">
+        <div className="mt-8 space-y-2.5">
           <Link
             to="/cadastro"
-            className="flex w-full items-center justify-center gap-2 rounded-[4px] bg-mk-gold px-5 py-3.5 text-xs font-bold uppercase tracking-[0.14em] text-black transition hover:bg-mk-gold-hover"
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-mk-ink px-5 text-sm font-medium text-white transition hover:bg-mk-ink/90 dark:bg-mk-ivory dark:text-mk-ink dark:hover:bg-white"
           >
             <span>Preencher Anamnese (Sou Aluno)</span>
-            <ArrowRight className="h-4 w-4" />
+            <ArrowRight className="h-4 w-4 text-mk-gold" aria-hidden="true" />
           </Link>
 
           <Link
             to="/login"
-            className="flex w-full items-center justify-center gap-2 rounded-[4px] border border-black bg-white px-5 py-3.5 text-xs font-bold uppercase tracking-[0.14em] text-black transition hover:bg-black hover:text-white dark:border-mk-gold/60 dark:bg-transparent dark:text-mk-ivory dark:hover:bg-mk-gold/10"
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-mk-input bg-white px-5 text-sm font-medium text-mk-ink transition hover:bg-mk-surface dark:border-mk-dark-rule dark:bg-transparent dark:text-mk-ivory dark:hover:bg-mk-dark-elevated"
           >
-            <Lock className="h-3.5 w-3.5" />
+            <Lock className="h-3.5 w-3.5 text-mk-muted dark:text-mk-dark-muted" aria-hidden="true" />
             <span>Acessar Painel do Personal</span>
           </Link>
         </div>
 
-        <div className="mt-8 border-t border-mk-hairline pt-5 dark:border-white/10">
-          <p className="text-center text-[10px] font-semibold uppercase tracking-[0.22em] text-mk-stone/80 dark:text-mk-stone-dark/70">
-            MK STUDIO • Piracaia — SP
+        <div className="mt-8 border-t border-mk-rule pt-5 dark:border-mk-dark-rule">
+          <p className="text-center font-mono text-[11px] tracking-[0.06em] text-mk-muted dark:text-mk-dark-muted">
+            MK STUDIO · Piracaia — SP
           </p>
         </div>
       </div>

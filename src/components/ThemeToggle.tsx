@@ -23,7 +23,7 @@ export function ThemeToggle() {
       onClick={() => setIsDark((prev) => !prev)}
       title={isDark ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
       aria-label={isDark ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
-      className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-mk-hairline bg-white text-black transition hover:border-mk-gold hover:text-mk-gold-text dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:hover:border-mk-gold dark:hover:text-mk-gold"
+      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-mk-rule bg-white text-mk-muted transition hover:border-mk-ink/30 hover:text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted dark:hover:border-white/25 dark:hover:text-mk-ivory"
     >
       {isDark ? (
         <Sun className="h-4 w-4" aria-hidden="true" />
