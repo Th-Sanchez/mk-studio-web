@@ -18,7 +18,7 @@ import {
   Stethoscope,
   Target,
 } from 'lucide-react'
-import { ThemeToggle } from '../components/ThemeToggle'
+import { AppShell } from '../components/AppShell'
 import { ApiError } from '../services/api'
 import { getStoredAdminUser, isInstructorUser } from '../services/authService'
 import {
@@ -468,78 +468,61 @@ export function StudentDetailPage() {
   const shortRegCode = `REG #MK-${student.id.slice(0, 6).toUpperCase()}`
 
   return (
-    <div className="min-h-screen bg-mk-alabaster pb-16 transition-colors dark:bg-black">
-      <header className="sticky top-0 z-30 border-b border-mk-hairline/70 bg-white/95 shadow-[0_1px_8px_rgba(0,0,0,0.04)] backdrop-blur-xl dark:border-white/12 dark:bg-black/95">
-        <div className="mx-auto flex h-16 max-w-2xl items-center justify-between gap-2 px-4">
-          <Link
-            to="/alunos"
-            className="inline-flex h-10 items-center gap-1.5 rounded-[4px] px-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-black transition hover:text-mk-gold-text dark:text-mk-ivory dark:hover:text-mk-gold"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            <span>Alunos</span>
-          </Link>
-
-          <div className="flex flex-col items-center text-center">
-            <span className="text-[9px] font-semibold uppercase leading-none tracking-[0.25em] text-mk-gold-text dark:text-mk-gold">
-              MK STUDIO
-            </span>
-            <h1 className="mt-0.5 whitespace-nowrap font-serif text-xs font-semibold uppercase leading-tight tracking-[0.15em] text-black dark:text-mk-ivory">
-              Dossiê do Aluno
-            </h1>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {!isInstructor && (
-              <button
-                type="button"
-                onClick={handleExportPdf}
-                disabled={exportingPdf}
-                aria-label="Exportar ficha em PDF"
-                className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-mk-hairline bg-white px-3 text-[11px] font-semibold uppercase tracking-wider text-black transition hover:border-black disabled:opacity-60 dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
-              >
-                {exportingPdf ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-mk-gold-text dark:text-mk-gold" />
-                ) : (
-                  <FileDown className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" />
-                )}
-                <span className="hidden sm:inline">PDF</span>
-              </button>
-            )}
-            <a
-              href={buildWhatsAppUrl(
-                student.phone,
-                `Olá ${student.fullName.split(' ')[0]}, tudo bem? Aqui é do MK STUDIO!`,
-              )}
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Abrir conversa no WhatsApp"
-              className="inline-flex h-9 items-center gap-1.5 rounded-[4px] bg-[#15803D] px-3 text-[11px] font-semibold tracking-wider text-white shadow-[0_1px_4px_rgba(21,128,61,0.2)] transition hover:bg-[#166534]"
+    <AppShell
+      backTo={{ to: '/alunos', label: 'Alunos' }}
+      breadcrumb="Alunos › Dossiê"
+      maxWidthClass="max-w-4xl"
+      headerActions={
+        <>
+          {!isInstructor && (
+            <button
+              type="button"
+              onClick={handleExportPdf}
+              disabled={exportingPdf}
+              aria-label="Exportar ficha em PDF"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-mk-input bg-white px-3 text-xs font-medium text-mk-ink transition hover:bg-mk-surface disabled:opacity-60 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:hover:border-white/25"
             >
-              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">WhatsApp</span>
-            </a>
-            <ThemeToggle />
-          </div>
-        </div>
-      </header>
-
+              {exportingPdf ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-mk-gold" />
+              ) : (
+                <FileDown className="h-3.5 w-3.5 text-mk-muted dark:text-mk-gold" />
+              )}
+              <span className="hidden sm:inline">PDF</span>
+            </button>
+          )}
+          <a
+            href={buildWhatsAppUrl(
+              student.phone,
+              `Olá ${student.fullName.split(' ')[0]}, tudo bem? Aqui é do MK STUDIO!`,
+            )}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Abrir conversa no WhatsApp"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-mk-input bg-white px-3 text-xs font-medium text-mk-ink transition hover:bg-mk-surface dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:hover:border-white/25"
+          >
+            <MessageCircle className="h-3.5 w-3.5 text-mk-emerald" aria-hidden="true" />
+            <span className="hidden sm:inline">WhatsApp</span>
+          </a>
+        </>
+      }
+    >
       {feedback && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed inset-x-4 bottom-6 z-50 mx-auto flex max-w-sm items-center justify-between rounded-[4px] bg-black px-4 py-3 text-white shadow-2xl dark:border dark:border-mk-gold/40 dark:bg-mk-charcoal"
+          className="fixed inset-x-4 bottom-20 z-50 mx-auto flex max-w-sm items-center justify-between rounded-lg border border-mk-rule bg-mk-ink px-4 py-3 text-white lg:bottom-6 dark:border-mk-dark-rule dark:bg-mk-dark-elevated"
         >
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-mk-gold" aria-hidden="true" />
-            <span className="text-xs font-semibold tracking-wide">{feedback}</span>
+            <span className="text-xs font-medium">{feedback}</span>
           </div>
-          <span className="text-[10px] font-semibold uppercase tracking-widest text-mk-gold">
-            MK • SYNC
+          <span className="font-mono text-[10px] tracking-widest text-mk-gold">
+            MK · SYNC
           </span>
         </div>
       )}
 
-      <main className="mx-auto max-w-2xl space-y-4 px-4 pt-5">
+      <div className="space-y-4">
         {error && (
           <div
             role="alert"
@@ -885,7 +868,7 @@ export function StudentDetailPage() {
             Sistema Exclusivo de Gestão e Condicionamento Individualizado
           </p>
         </footer>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   )
 }

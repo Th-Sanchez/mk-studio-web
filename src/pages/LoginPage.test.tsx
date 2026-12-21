@@ -12,6 +12,7 @@ function renderLogin(state?: { from?: string; sessionExpired?: boolean }) {
     <MemoryRouter initialEntries={[{ pathname: '/login', state }]}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/painel" element={<div>Painel Inicial</div>} />
         <Route path="/alunos" element={<div>Lista de Alunos</div>} />
         <Route path="/alunos/123" element={<div>Detalhe 123</div>} />
       </Routes>
@@ -51,6 +52,24 @@ describe('LoginPage', () => {
       expect(loginSpy).toHaveBeenCalledWith('admin@mk.com', 'segredo123')
       expect(screen.getByText('Detalhe 123')).toBeInTheDocument()
     })
+  })
+
+  it('redireciona para /painel por padrão quando não há state.from', async () => {
+    vi.spyOn(authService, 'loginAdmin').mockResolvedValue({
+      accessToken: 'tok',
+      tokenType: 'Bearer',
+      expiresIn: 86400,
+      user: { id: '1', name: 'Personal', email: 'admin@mk.com', role: 'ADMIN' },
+    })
+
+    const user = userEvent.setup()
+    renderLogin()
+
+    await user.type(screen.getByLabelText(/e-mail/i), 'admin@mk.com')
+    await user.type(screen.getByLabelText(/senha/i), 'segredo123')
+    await user.click(screen.getByRole('button', { name: /entrar no painel/i }))
+
+    expect(await screen.findByText('Painel Inicial')).toBeInTheDocument()
   })
 
   it('exibe mensagem da API quando loginAdmin falha com ApiError', async () => {

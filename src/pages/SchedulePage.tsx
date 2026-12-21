@@ -1,26 +1,23 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  ArrowLeft,
   Calendar,
   Check,
   ChevronLeft,
   ChevronRight,
   Clock,
-  LogOut,
   Plus,
   Trash2,
   UserCheck,
   UserX,
   X,
 } from 'lucide-react'
-import { ThemeToggle } from '../components/ThemeToggle'
+import { AppShell } from '../components/AppShell'
 import { ApiError } from '../services/api'
 import {
   clearLocalSession,
   getStoredAdminUser,
   isInstructorUser,
-  logoutAdmin,
 } from '../services/authService'
 import {
   TRAINING_SESSION_STATUS_LABELS,
@@ -280,71 +277,32 @@ export function SchedulePage() {
   }
 
   return (
-    <div className="min-h-screen bg-mk-canvas text-black dark:bg-mk-ink dark:text-mk-ivory">
-      <header className="sticky top-0 z-20 border-b border-mk-hairline bg-white/95 backdrop-blur dark:border-white/10 dark:bg-mk-surface/95">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Link
-              to="/alunos"
-              className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-mk-hairline bg-white px-3 text-xs font-bold uppercase tracking-[0.12em] text-black hover:border-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Alunos</span>
-            </Link>
-            <div>
-              <h1 className="font-serif text-lg font-semibold leading-none tracking-[0.12em] text-black dark:text-mk-ivory">
-                MK STUDIO
-              </h1>
-              <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-mk-gold-text dark:text-mk-gold">
-                {currentUser?.name || (isInstructor ? 'Painel do Instrutor' : 'Painel do Personal')}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <button
-              type="button"
-              onClick={() => {
-                void logoutAdmin()
-                navigate('/login', { replace: true })
-              }}
-              title="Sair"
-              aria-label="Sair"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-mk-hairline bg-white text-mk-stone hover:border-black hover:text-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-stone-dark dark:hover:border-mk-gold dark:hover:text-mk-ivory"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-5xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-mk-gold-text dark:text-mk-gold">
-              Agenda &amp; Presença
-            </p>
-            <h2 className="mt-1 font-serif text-2xl font-semibold text-black sm:text-3xl dark:text-mk-ivory">
-              Agenda de Sessões
-            </h2>
-          </div>
-
-          {!isInstructor && (
-            <button
-              type="button"
-              aria-expanded={showCreateForm}
-              onClick={() => setShowCreateForm((prev) => !prev)}
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[4px] bg-mk-gold px-4 text-xs font-bold uppercase tracking-[0.14em] text-black transition hover:bg-mk-gold-hover"
-            >
-              {showCreateForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-              <span>{showCreateForm ? 'Fechar formulário' : 'Nova sessão'}</span>
-            </button>
-          )}
-        </div>
+    <AppShell
+      breadcrumb="Painel › Agenda"
+      title="Agenda de sessões"
+      subtitle="Acompanhe presenças e horários da semana."
+      headerActions={
+        !isInstructor ? (
+          <button
+            type="button"
+            aria-expanded={showCreateForm}
+            onClick={() => setShowCreateForm((prev) => !prev)}
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-mk-ink px-3.5 text-xs font-medium text-white transition hover:bg-mk-ink/90 dark:bg-mk-ivory dark:text-mk-ink dark:hover:bg-white"
+          >
+            {showCreateForm ? (
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Plus className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+            )}
+            <span>{showCreateForm ? 'Fechar formulário' : 'Nova sessão'}</span>
+          </button>
+        ) : undefined
+      }
+    >
+      <div className="space-y-5">
 
         {studentFilterId && (
-          <div className="flex items-center justify-between rounded-[4px] border border-mk-gold/40 bg-[#FFFDF5] px-4 py-2.5 text-xs dark:border-mk-gold/30 dark:bg-mk-surface">
+          <div className="flex items-center justify-between rounded-[4px] border border-mk-gold/40 bg-[#FFFDF5] px-4 py-2.5 text-xs dark:border-mk-gold/30 dark:bg-mk-dark-surface">
             <span>Filtrando sessões de um aluno específico.</span>
             <button
               type="button"
@@ -378,7 +336,7 @@ export function SchedulePage() {
         )}
 
         {!isInstructor && showCreateForm && (
-          <section className="rounded-[6px] border border-mk-gold/40 bg-white p-5 dark:border-mk-gold/30 dark:bg-mk-surface">
+          <section className="rounded-[6px] border border-mk-gold/40 bg-white p-5 dark:border-mk-gold/30 dark:bg-mk-dark-surface">
             <h3 className="mb-4 flex items-center gap-2 text-sm font-bold uppercase tracking-[0.14em] text-black dark:text-mk-ivory">
               <Calendar className="h-4 w-4 text-mk-gold-text dark:text-mk-gold" />
               Agendar sessão
@@ -493,25 +451,25 @@ export function SchedulePage() {
         )}
 
         <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-[4px] border border-mk-hairline bg-white p-3.5 dark:border-white/10 dark:bg-mk-surface">
+          <div className="rounded-[4px] border border-mk-hairline bg-white p-3.5 dark:border-white/10 dark:bg-mk-dark-surface">
             <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-mk-stone dark:text-mk-stone-dark">
               Agendadas
             </span>
             <p className="mt-1 font-serif text-2xl font-semibold">{summary.scheduled}</p>
           </div>
-          <div className="rounded-[4px] border border-mk-hairline bg-white p-3.5 dark:border-white/10 dark:bg-mk-surface">
+          <div className="rounded-[4px] border border-mk-hairline bg-white p-3.5 dark:border-white/10 dark:bg-mk-dark-surface">
             <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-300">
               Presenças
             </span>
             <p className="mt-1 font-serif text-2xl font-semibold">{summary.completed}</p>
           </div>
-          <div className="rounded-[4px] border border-mk-hairline bg-white p-3.5 dark:border-white/10 dark:bg-mk-surface">
+          <div className="rounded-[4px] border border-mk-hairline bg-white p-3.5 dark:border-white/10 dark:bg-mk-dark-surface">
             <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-rose-700 dark:text-rose-300">
               Faltas
             </span>
             <p className="mt-1 font-serif text-2xl font-semibold">{summary.missed}</p>
           </div>
-          <div className="rounded-[4px] border border-mk-hairline bg-white p-3.5 dark:border-white/10 dark:bg-mk-surface">
+          <div className="rounded-[4px] border border-mk-hairline bg-white p-3.5 dark:border-white/10 dark:bg-mk-dark-surface">
             <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-mk-gold-text dark:text-mk-gold">
               Frequência
             </span>
@@ -519,7 +477,7 @@ export function SchedulePage() {
           </div>
         </section>
 
-        <div className="flex flex-col justify-between gap-3 rounded-[4px] border border-mk-hairline bg-white p-3.5 sm:flex-row sm:items-center dark:border-white/10 dark:bg-mk-surface">
+        <div className="flex flex-col justify-between gap-3 rounded-[4px] border border-mk-hairline bg-white p-3.5 sm:flex-row sm:items-center dark:border-white/10 dark:bg-mk-dark-surface">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -573,11 +531,11 @@ export function SchedulePage() {
         </div>
 
         {loading ? (
-          <div className="rounded-[4px] border border-mk-hairline bg-white p-6 text-sm text-mk-stone dark:border-white/10 dark:bg-mk-surface dark:text-mk-stone-dark">
+          <div className="rounded-[4px] border border-mk-hairline bg-white p-6 text-sm text-mk-stone dark:border-white/10 dark:bg-mk-dark-surface dark:text-mk-stone-dark">
             Carregando sessões da semana...
           </div>
         ) : groupedByDate.length === 0 ? (
-          <div className="rounded-[4px] border border-mk-hairline bg-white p-6 text-center text-sm text-mk-stone dark:border-white/10 dark:bg-mk-surface dark:text-mk-stone-dark">
+          <div className="rounded-[4px] border border-mk-hairline bg-white p-6 text-center text-sm text-mk-stone dark:border-white/10 dark:bg-mk-dark-surface dark:text-mk-stone-dark">
             Nenhuma sessão encontrada para este período.
           </div>
         ) : (
@@ -585,7 +543,7 @@ export function SchedulePage() {
             {groupedByDate.map(([date, daySessions]) => (
               <section
                 key={date}
-                className="rounded-[6px] border border-mk-hairline bg-white p-4 dark:border-white/10 dark:bg-mk-surface"
+                className="rounded-[6px] border border-mk-hairline bg-white p-4 dark:border-white/10 dark:bg-mk-dark-surface"
               >
                 <h3 className="mb-3 flex items-center gap-2 border-b border-mk-hairline pb-2 text-xs font-bold uppercase tracking-[0.16em] text-mk-gold-text dark:border-white/10 dark:text-mk-gold">
                   <Calendar className="h-3.5 w-3.5" />
@@ -701,7 +659,7 @@ export function SchedulePage() {
             ))}
           </div>
         )}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   )
 }

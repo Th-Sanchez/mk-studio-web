@@ -1,28 +1,18 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowRight,
-  Calendar,
-  Check,
-  CheckCircle2,
-  CircleDollarSign,
   Copy,
-  Download,
-  KeyRound,
   Loader2,
-  LogOut,
   MessageCircle,
   Search,
-  UserCog,
   Users,
 } from 'lucide-react'
-import { ChangePasswordModal } from '../components/ChangePasswordModal'
+import { AppShell } from '../components/AppShell'
 import { StatusBadge } from '../components/StatusBadge'
-import { ThemeToggle } from '../components/ThemeToggle'
-import { usePwaInstall } from '../hooks/usePwaInstall'
 import { ApiError } from '../services/api'
-import { getStoredAdminUser, isInstructorUser, logoutAdmin } from '../services/authService'
+import { getStoredAdminUser, isInstructorUser } from '../services/authService'
 import { fetchStudents, fetchStudentsSummary } from '../services/studentService'
 import {
   PRIMARY_GOAL_LABELS,
@@ -34,10 +24,8 @@ import {
 import { buildWhatsAppUrl, formatDateBR, formatPhone } from '../utils/formatters'
 
 export function StudentsListPage() {
-  const navigate = useNavigate()
   const adminUser = getStoredAdminUser()
   const isInstructor = isInstructorUser(adminUser)
-  const { canInstall, promptInstall } = usePwaInstall()
 
   const [summary, setSummary] = useState<StudentSummaryCounts | null>(null)
   const [data, setData] = useState<PagedResponse<StudentListItem> | null>(null)
@@ -50,9 +38,6 @@ export function StudentsListPage() {
   const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const loading = loadedKey !== queryKey
   const [error, setError] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
-  const [passwordModalOpen, setPasswordModalOpen] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -104,137 +89,23 @@ export function StudentsListPage() {
     const url = `${window.location.origin}/cadastro`
     try {
       await navigator.clipboard.writeText(url)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2500)
     } catch {
       window.prompt('Copie o link de auto-cadastro:', url)
     }
   }
 
-  function handlePasswordChanged(message: string) {
-    setToast(message)
-    window.setTimeout(() => setToast(null), 3500)
-  }
-
-  function handleLogout() {
-    void logoutAdmin()
-    navigate('/login', { replace: true })
-  }
-
   return (
-    <div className="min-h-screen bg-mk-alabaster pb-14 transition-colors dark:bg-black">
-      <header className="sticky top-0 z-20 border-b border-mk-hairline bg-white/95 backdrop-blur dark:border-white/12 dark:bg-black/95">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3.5">
-          <div>
-            <h1 className="font-serif text-lg font-semibold tracking-[0.06em] text-black sm:text-xl dark:text-mk-ivory">
-              MK STUDIO
-            </h1>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-mk-gold-text dark:text-mk-gold">
-              {adminUser?.name || 'Painel do Personal'}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {canInstall && (
-              <button
-                type="button"
-                onClick={() => void promptInstall()}
-                aria-label="Instalar aplicativo"
-                title="Instalar aplicativo"
-                className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-mk-hairline bg-white px-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-black transition hover:border-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
-              >
-                <Download className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" aria-hidden="true" />
-                <span className="hidden sm:inline">Instalar</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={handleCopyRegistrationLink}
-              className="inline-flex h-9 items-center gap-1.5 rounded-[4px] bg-mk-gold px-3 text-[11px] font-bold uppercase tracking-[0.12em] text-black transition hover:bg-mk-gold-hover sm:px-3.5"
-            >
-              {copied ? (
-                <>
-                  <Check className="h-3.5 w-3.5" />
-                  <span>Copiado</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Copiar link</span>
-                  <span className="sm:hidden">Link</span>
-                </>
-              )}
-            </button>
-
-            <ThemeToggle />
-
-            <Link
-              to="/agenda"
-              title="Agenda de Sessões"
-              aria-label="Agenda de Sessões"
-              className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-mk-hairline bg-white px-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-black hover:border-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
-            >
-              <Calendar className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" />
-              <span className="hidden sm:inline">Agenda</span>
-            </Link>
-
-            {!isInstructor && (
-              <Link
-                to="/financeiro"
-                title="Financeiro e Mensalidades"
-                aria-label="Financeiro e Mensalidades"
-                className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-mk-hairline bg-white px-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-black hover:border-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
-              >
-                <CircleDollarSign className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" />
-                <span className="hidden sm:inline">Financeiro</span>
-              </Link>
-            )}
-
-            {!isInstructor && (
-              <Link
-                to="/equipe"
-                title="Gestão da Equipe"
-                aria-label="Gestão da Equipe"
-                className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-mk-hairline bg-white px-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-black hover:border-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
-              >
-                <UserCog className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" />
-                <span className="hidden sm:inline">Equipe</span>
-              </Link>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setPasswordModalOpen(true)}
-              title="Alterar senha"
-              aria-label="Alterar senha"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-mk-hairline bg-white text-mk-stone hover:border-black hover:text-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-stone-dark dark:hover:border-mk-gold dark:hover:text-mk-ivory"
-            >
-              <KeyRound className="h-4 w-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              title="Sair"
-              aria-label="Sair"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-mk-hairline bg-white text-mk-stone hover:border-black hover:text-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-stone-dark dark:hover:border-mk-gold dark:hover:text-mk-ivory"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-4xl px-4 pt-6">
-        <div className="mb-5">
-          <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-mk-gold-text dark:text-mk-gold">
-            {isInstructor ? 'Painel do Instrutor • Piracaia — SP' : 'Painel do Personal • Piracaia — SP'}
-          </p>
-          <h2 className="mt-1 font-serif text-2xl font-semibold text-black sm:text-3xl dark:text-mk-ivory">
-            Alunos Cadastrados
-          </h2>
-        </div>
+    <AppShell
+      breadcrumb="Painel › Alunos"
+      title="Alunos cadastrados"
+      subtitle={
+        isInstructor
+          ? 'Painel do Instrutor · Piracaia — SP'
+          : 'Painel do Personal · Piracaia — SP'
+      }
+      maxWidthClass="max-w-5xl"
+    >
+      <div>
 
         {/* Filter chips */}
         <div role="group" aria-label="Filtrar alunos por status" className="flex flex-wrap gap-2">
@@ -481,27 +352,10 @@ export function StudentsListPage() {
           )}
         </div>
 
-        <p className="mt-10 text-center text-[10px] font-semibold uppercase tracking-[0.22em] text-mk-stone dark:text-mk-stone-dark">
-          MK STUDIO • Piracaia — SP
+        <p className="mt-10 text-center font-mono text-[11px] tracking-[0.06em] text-mk-muted dark:text-mk-dark-muted">
+          MK STUDIO · Piracaia — SP
         </p>
-      </main>
-
-      <ChangePasswordModal
-        open={passwordModalOpen}
-        onClose={() => setPasswordModalOpen(false)}
-        onSuccess={handlePasswordChanged}
-      />
-
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed inset-x-4 bottom-6 z-50 mx-auto flex max-w-sm items-center gap-2.5 rounded-[4px] bg-black px-4 py-3 text-white shadow-2xl dark:border dark:border-mk-gold/40 dark:bg-mk-charcoal"
-        >
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-mk-gold" aria-hidden="true" />
-          <span className="text-xs font-semibold tracking-wide">{toast}</span>
-        </div>
-      )}
-    </div>
+      </div>
+    </AppShell>
   )
 }

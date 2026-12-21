@@ -100,7 +100,7 @@ describe('TeamManagementPage', () => {
     })
   })
 
-  it('redireciona instrutor que tenta acessar /equipe para /alunos', async () => {
+  it('redireciona instrutor que tenta acessar /equipe para /painel', async () => {
     const instructor = {
       id: 'user-inst-1',
       name: 'Camila Instrutora',
@@ -121,11 +121,11 @@ describe('TeamManagementPage', () => {
               </ProtectedRoute>
             }
           />
-          <Route path="/alunos" element={<div>Lista de Alunos</div>} />
+          <Route path="/painel" element={<div>Painel Inicial</div>} />
         </Routes>
       </MemoryRouter>,
     )
 
-    expect(await screen.findByText('Lista de Alunos')).toBeInTheDocument()
+    expect(await screen.findByText('Painel Inicial')).toBeInTheDocument()
   })
 })

@@ -55,7 +55,7 @@ export function ProtectedRoute({ children, requireAdmin = false }: ProtectedRout
     return (
       <div
         role="status"
-        className="flex min-h-screen items-center justify-center bg-mk-canvas px-4 text-sm text-mk-stone dark:bg-mk-ink dark:text-mk-stone-dark"
+        className="flex min-h-screen items-center justify-center bg-mk-paper px-4 text-sm text-mk-muted dark:bg-mk-dark-bg dark:text-mk-dark-muted"
       >
         Verificando sessão...
       </div>
@@ -73,7 +73,7 @@ export function ProtectedRoute({ children, requireAdmin = false }: ProtectedRout
   }
 
   if (requireAdmin && isInstructorUser(effectiveUser)) {
-    return <Navigate to="/alunos" replace />
+    return <Navigate to="/painel" replace />
   }
 
   return <>{children}</>

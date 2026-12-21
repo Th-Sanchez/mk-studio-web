@@ -36,8 +36,8 @@ describe('PWA configuration', () => {
     const raw = readFileSync(resolve(projectRoot, 'public/manifest.webmanifest'), 'utf8')
     const manifest = JSON.parse(raw) as WebManifest
 
-    expect(manifest.id).toBe('/alunos')
-    expect(manifest.start_url).toBe('/alunos')
+    expect(manifest.id).toBe('/painel')
+    expect(manifest.start_url).toBe('/painel')
     expect(manifest.display).toBe('standalone')
     expect(manifest.icons.length).toBeGreaterThanOrEqual(3)
 

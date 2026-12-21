@@ -1,10 +1,10 @@
 {
-  "id": "/alunos",
+  "id": "/painel",
   "name": "MK Studio — Painel do Personal",
   "short_name": "MK Studio",
   "description": "Anamnese online e gestão individualizada de alunos — MK Studio.",
   "lang": "pt-BR",
-  "start_url": "/alunos",
+  "start_url": "/painel",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",

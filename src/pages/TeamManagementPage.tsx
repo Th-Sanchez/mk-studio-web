@@ -1,13 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { ArrowLeft, LogOut, ShieldCheck, UserPlus, Users } from 'lucide-react'
-import { ThemeToggle } from '../components/ThemeToggle'
+import { useNavigate } from 'react-router-dom'
+import { ShieldCheck, UserPlus, Users } from 'lucide-react'
+import { AppShell } from '../components/AppShell'
 import { ApiError } from '../services/api'
 import {
   USER_ROLE_LABELS,
   clearLocalSession,
   getStoredAdminUser,
-  logoutAdmin,
   type UserRole,
 } from '../services/authService'
 import {
@@ -145,57 +144,12 @@ export function TeamManagementPage() {
   }
 
   return (
-    <div className="min-h-screen bg-mk-canvas text-black dark:bg-mk-ink dark:text-mk-ivory">
-      <header className="sticky top-0 z-20 border-b border-mk-hairline bg-white/95 backdrop-blur dark:border-white/10 dark:bg-mk-surface/95">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Link
-              to="/alunos"
-              className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-mk-hairline bg-white px-3 text-xs font-bold uppercase tracking-[0.12em] text-black hover:border-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Alunos</span>
-            </Link>
-            <div>
-              <h1 className="font-serif text-lg font-semibold leading-none tracking-[0.12em] text-black dark:text-mk-ivory">
-                MK STUDIO
-              </h1>
-              <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-mk-gold-text dark:text-mk-gold">
-                {currentUser?.name || 'Administração'}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <button
-              type="button"
-              onClick={() => {
-                void logoutAdmin()
-                navigate('/login', { replace: true })
-              }}
-              title="Sair"
-              aria-label="Sair"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-mk-hairline bg-white text-mk-stone hover:border-black hover:text-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-stone-dark dark:hover:border-mk-gold dark:hover:text-mk-ivory"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-mk-gold-text dark:text-mk-gold">
-            Administração do Estúdio
-          </p>
-          <h2 className="mt-1 font-serif text-2xl font-semibold text-black sm:text-3xl dark:text-mk-ivory">
-            Gestão da Equipe
-          </h2>
-          <p className="mt-1 text-sm text-mk-stone dark:text-mk-stone-dark">
-            Instrutores visualizam fichas dos alunos e registram notas de acompanhamento técnico, sem editar dados cadastrais, excluir registros ou exportar dados.
-          </p>
-        </div>
+    <AppShell
+      breadcrumb="Painel › Equipe"
+      title="Gestão da equipe"
+      subtitle="Instrutores visualizam fichas dos alunos e registram notas técnicas, sem editar dados cadastrais, excluir registros ou exportar dados."
+    >
+      <div className="space-y-6">
 
         {errorMessage && (
           <div
@@ -215,7 +169,7 @@ export function TeamManagementPage() {
           </div>
         )}
 
-        <section className="rounded-[6px] border border-mk-hairline bg-white p-5 dark:border-white/10 dark:bg-mk-surface">
+        <section className="rounded-[6px] border border-mk-hairline bg-white p-5 dark:border-white/10 dark:bg-mk-dark-surface">
           <div className="mb-4 flex items-center gap-2">
             <UserPlus className="h-4 w-4 text-mk-gold-text dark:text-mk-gold" />
             <h3 className="text-sm font-bold uppercase tracking-[0.14em] text-black dark:text-mk-ivory">
@@ -313,7 +267,7 @@ export function TeamManagementPage() {
           </form>
         </section>
 
-        <section className="rounded-[6px] border border-mk-hairline bg-white p-5 dark:border-white/10 dark:bg-mk-surface">
+        <section className="rounded-[6px] border border-mk-hairline bg-white p-5 dark:border-white/10 dark:bg-mk-dark-surface">
           <div className="mb-4 flex items-center gap-2">
             <Users className="h-4 w-4 text-mk-gold-text dark:text-mk-gold" />
             <h3 className="text-sm font-bold uppercase tracking-[0.14em] text-black dark:text-mk-ivory">
@@ -395,7 +349,7 @@ export function TeamManagementPage() {
             </div>
           )}
         </section>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   )
 }

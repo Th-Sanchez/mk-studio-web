@@ -21,15 +21,23 @@ function renderProtected(initialEntry = '/alunos', requireAdmin = false) {
     <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route
-          path="/alunos"
+          path="/painel"
           element={
             requireAdmin ? (
-              <div>Lista de Alunos</div>
+              <div>Painel Inicial</div>
             ) : (
               <ProtectedRoute>
                 <div>Área Protegida</div>
               </ProtectedRoute>
             )
+          }
+        />
+        <Route
+          path="/alunos"
+          element={
+            <ProtectedRoute>
+              <div>Área Protegida</div>
+            </ProtectedRoute>
           }
         />
         <Route
@@ -90,7 +98,7 @@ describe('ProtectedRoute', () => {
     expect(await screen.findByText('Área Protegida')).toBeInTheDocument()
   })
 
-  it('redireciona INSTRUCTOR para /alunos quando requireAdmin está ativo', async () => {
+  it('redireciona INSTRUCTOR para /painel quando requireAdmin está ativo', async () => {
     vi.spyOn(authService, 'fetchCurrentSession').mockResolvedValue({
       id: 'u-2',
       name: 'Camila Instrutora',
@@ -99,6 +107,6 @@ describe('ProtectedRoute', () => {
     })
     renderProtected('/financeiro', true)
 
-    expect(await screen.findByText('Lista de Alunos')).toBeInTheDocument()
+    expect(await screen.findByText('Painel Inicial')).toBeInTheDocument()
   })
 })

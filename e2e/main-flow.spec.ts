@@ -206,7 +206,7 @@ test.describe('Fluxo principal MK Studio', () => {
     await page.locator('#email').fill('personal@mkstudio.com')
     await page.locator('#password').fill('NovaSenha2026')
     await page.getByRole('button', { name: /entrar no painel/i }).click()
-    await expect(page).toHaveURL(/\/alunos$/)
+    await expect(page).toHaveURL(/\/painel$/)
 
     // Troca autenticada no modal do painel
     await page.getByRole('button', { name: /alterar senha/i }).click()

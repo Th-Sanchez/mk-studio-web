@@ -168,7 +168,7 @@ describe('BillingPage', () => {
     })
   })
 
-  it('redireciona INSTRUCTOR que tenta acessar /financeiro para /alunos', async () => {
+  it('redireciona INSTRUCTOR que tenta acessar /financeiro para /painel', async () => {
     const instructor = {
       id: 'inst-1',
       name: 'Camila Instrutora',
@@ -189,11 +189,11 @@ describe('BillingPage', () => {
               </ProtectedRoute>
             }
           />
-          <Route path="/alunos" element={<div>Lista de Alunos</div>} />
+          <Route path="/painel" element={<div>Painel Inicial</div>} />
         </Routes>
       </MemoryRouter>,
     )
 
-    expect(await screen.findByText('Lista de Alunos')).toBeInTheDocument()
+    expect(await screen.findByText('Painel Inicial')).toBeInTheDocument()
   })
 })
