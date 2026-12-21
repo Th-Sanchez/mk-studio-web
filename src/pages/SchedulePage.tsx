@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
+  AlertTriangle,
+  ArrowUpRight,
   Calendar,
   Check,
   ChevronLeft,
   ChevronRight,
-  Clock,
+  MessageCircle,
+  NotebookPen,
+  Pencil,
   Plus,
   Trash2,
   UserCheck,
@@ -25,12 +29,31 @@ import {
   deleteTrainingSession,
   listTrainingSessions,
   updateSessionAttendance,
+  updateTrainingSession,
   type TrainingSessionItem,
   type TrainingSessionStatus,
 } from '../services/scheduleService'
 import { fetchStudents } from '../services/studentService'
+import { listTeamUsers, type TeamUser } from '../services/userService'
 import type { StudentListItem } from '../types/anamnesis'
-import { formatDateBR } from '../utils/formatters'
+import { buildWhatsAppUrl, formatDateBR } from '../utils/formatters'
+
+type ViewMode = 'week' | 'list'
+
+const WEEKDAY_LABELS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
+
+const INPUT_CLASS =
+  'w-full rounded-lg border border-mk-input bg-white px-3 py-2 text-sm text-mk-ink focus:border-mk-ink focus:outline-none disabled:cursor-not-allowed disabled:bg-mk-surface disabled:text-mk-muted dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:focus:border-mk-gold dark:disabled:bg-mk-dark-bg'
+
+const LABEL_CLASS =
+  'mb-1 block text-xs font-medium text-mk-muted dark:text-mk-dark-muted'
+
+const SESSION_DOT_CLASS: Record<TrainingSessionStatus, string> = {
+  SCHEDULED: 'bg-mk-gold',
+  COMPLETED: 'bg-mk-emerald',
+  MISSED: 'bg-mk-crimson',
+  CANCELED: 'bg-mk-muted/60',
+}
 
 function toIsoDate(date: Date): string {
   const year = date.getFullYear()
@@ -59,17 +82,43 @@ function getWeekBounds(weekOffset: number): { from: string; to: string } {
   }
 }
 
+function getWeekDays(fromIso: string): Array<{ iso: string; label: string; dayNum: string }> {
+  const [year, month, day] = fromIso.split('-').map(Number)
+  return WEEKDAY_LABELS.map((label, idx) => {
+    const date = new Date(year, month - 1, day + idx)
+    return {
+      iso: toIsoDate(date),
+      label,
+      dayNum: String(date.getDate()).padStart(2, '0'),
+    }
+  })
+}
+
 function formatTimeShort(raw: string): string {
   return raw.slice(0, 5)
 }
 
-const STATUS_BADGE_CLASSES: Record<TrainingSessionStatus, string> = {
-  SCHEDULED: 'bg-mk-alabaster text-black dark:bg-white/10 dark:text-mk-ivory',
-  COMPLETED:
-    'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300',
-  MISSED: 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300',
-  CANCELED:
-    'bg-zinc-200 text-zinc-700 dark:bg-white/10 dark:text-mk-stone-dark',
+function getInitials(name: string | null | undefined): string {
+  if (!name) return ''
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return ''
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+}
+
+function getHealthAlertSummary(student: StudentListItem | undefined): string | null {
+  if (!student || !student.hasHealthAlerts) return null
+  if (student.healthAlerts.length > 0) {
+    return student.healthAlerts.join(' · ')
+  }
+  return 'Atenção clínica registrada na anamnese.'
+}
+
+function getInitialViewMode(): ViewMode {
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    return window.matchMedia('(min-width: 1024px)').matches ? 'week' : 'list'
+  }
+  return 'list'
 }
 
 export function SchedulePage() {
@@ -79,41 +128,54 @@ export function SchedulePage() {
   const isInstructor = isInstructorUser(currentUser)
 
   const studentFilterId = searchParams.get('studentId') || ''
+  const instructorFilterId = searchParams.get('instructorId') || ''
+  const todayIso = useMemo(() => toIsoDate(new Date()), [])
+
   const [weekOffset, setWeekOffset] = useState(0)
   const weekBounds = useMemo(() => getWeekBounds(weekOffset), [weekOffset])
+  const weekDays = useMemo(() => getWeekDays(weekBounds.from), [weekBounds.from])
 
+  const [viewMode, setViewMode] = useState<ViewMode>(getInitialViewMode)
   const [sessions, setSessions] = useState<TrainingSessionItem[]>([])
   const [students, setStudents] = useState<StudentListItem[]>([])
+  const [teamUsers, setTeamUsers] = useState<TeamUser[]>([])
   const [statusFilter, setStatusFilter] = useState<TrainingSessionStatus | 'ALL'>('ALL')
-  const [loading, setLoading] = useState(true)
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null)
+
+  const requestKey = `${weekBounds.from}:${weekBounds.to}:${studentFilterId}`
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const loading = loadedKey !== requestKey
+
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)
 
-  const [showCreateForm, setShowCreateForm] = useState(false)
-  const [selectedStudentId, setSelectedStudentId] = useState(studentFilterId)
+  const [showForm, setShowForm] = useState(
+    () => !isInstructor && searchParams.get('new') === '1',
+  )
+  const [editingSession, setEditingSession] = useState<TrainingSessionItem | null>(null)
+  const [selectedStudentId, setSelectedStudentId] = useState(() => studentFilterId)
+  const [selectedInstructorId, setSelectedInstructorId] = useState('')
   const [sessionDate, setSessionDate] = useState(() => toIsoDate(new Date()))
   const [startTime, setStartTime] = useState('08:00')
   const [endTime, setEndTime] = useState('09:00')
   const [notes, setNotes] = useState('')
-  const [creating, setCreating] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [busySessionId, setBusySessionId] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
 
-    async function loadSchedule() {
-      setLoading(true)
-      setErrorMessage(null)
+    async function loadSessions() {
       try {
         const list = await listTrainingSessions({
           from: weekBounds.from,
           to: weekBounds.to,
           studentId: studentFilterId || undefined,
         })
-        if (active) {
-          setSessions(list)
-        }
+        if (!active) return
+        setSessions(list)
+        setErrorMessage(null)
       } catch (err) {
         if (!active) return
         if (err instanceof ApiError && err.status === 401) {
@@ -127,46 +189,69 @@ export function SchedulePage() {
             : 'Não foi possível carregar a agenda de sessões.',
         )
       } finally {
-        if (active) setLoading(false)
+        if (active) setLoadedKey(requestKey)
       }
     }
 
-    loadSchedule()
+    void loadSessions()
     return () => {
       active = false
     }
-  }, [weekBounds.from, weekBounds.to, studentFilterId, navigate])
+  }, [weekBounds.from, weekBounds.to, studentFilterId, requestKey, navigate])
 
   useEffect(() => {
-    if (isInstructor) return
     let active = true
 
-    fetchStudents({ page: 0, size: 100 })
-      .then((res) => {
-        if (active) setStudents(res.content)
-      })
-      .catch(() => {
-        // Falha silenciosa apenas para popular seletor se ocorrer fora do fluxo principal
-      })
+    Promise.all([
+      fetchStudents({ page: 0, size: 100 }).catch(() => null),
+      isInstructor ? Promise.resolve([] as TeamUser[]) : listTeamUsers().catch(() => [] as TeamUser[]),
+    ]).then(([studentsRes, usersRes]) => {
+      if (!active) return
+      if (studentsRes) setStudents(studentsRes.content)
+      setTeamUsers(usersRes)
+    })
 
     return () => {
       active = false
     }
   }, [isInstructor])
 
-  const filteredSessions = useMemo(
+  const studentsById = useMemo(
+    () => new Map(students.map((student) => [student.id, student])),
+    [students],
+  )
+
+  const instructorsById = useMemo(
+    () => new Map(teamUsers.map((user) => [user.id, user])),
+    [teamUsers],
+  )
+
+  const activeInstructors = useMemo(
+    () => teamUsers.filter((member) => member.active),
+    [teamUsers],
+  )
+
+  const instructorFilteredSessions = useMemo(
     () =>
       sessions.filter((item) =>
+        instructorFilterId ? item.instructorId === instructorFilterId : true,
+      ),
+    [sessions, instructorFilterId],
+  )
+
+  const filteredSessions = useMemo(
+    () =>
+      instructorFilteredSessions.filter((item) =>
         statusFilter === 'ALL' ? true : item.status === statusFilter,
       ),
-    [sessions, statusFilter],
+    [instructorFilteredSessions, statusFilter],
   )
 
   const summary = useMemo(() => {
     let scheduled = 0
     let completed = 0
     let missed = 0
-    for (const s of sessions) {
+    for (const s of instructorFilteredSessions) {
       if (s.status === 'SCHEDULED') scheduled++
       else if (s.status === 'COMPLETED') completed++
       else if (s.status === 'MISSED') missed++
@@ -174,7 +259,7 @@ export function SchedulePage() {
     const denom = completed + missed
     const rate = denom === 0 ? 0 : Math.round((completed * 1000) / denom) / 10
     return { scheduled, completed, missed, rate }
-  }, [sessions])
+  }, [instructorFilteredSessions])
 
   const groupedByDate = useMemo(() => {
     const groups = new Map<string, TrainingSessionItem[]>()
@@ -186,50 +271,168 @@ export function SchedulePage() {
         groups.set(item.sessionDate, [item])
       }
     }
-    return Array.from(groups.entries())
+    return Array.from(groups.entries()).sort(([a], [b]) => a.localeCompare(b))
   }, [filteredSessions])
 
-  async function handleCreateSession(e: FormEvent) {
+  const sessionsByDayIso = useMemo(() => {
+    const map = new Map<string, TrainingSessionItem[]>()
+    for (const item of filteredSessions) {
+      const existing = map.get(item.sessionDate)
+      if (existing) existing.push(item)
+      else map.set(item.sessionDate, [item])
+    }
+    return map
+  }, [filteredSessions])
+
+  const visibleWeekDays = useMemo(() => {
+    const sundayIso = weekDays[6].iso
+    const hasSundaySession = (sessionsByDayIso.get(sundayIso)?.length ?? 0) > 0
+    return hasSundaySession ? weekDays : weekDays.slice(0, 6)
+  }, [weekDays, sessionsByDayIso])
+
+  const activeSession = useMemo(() => {
+    if (selectedSessionId) {
+      const found = filteredSessions.find((item) => item.id === selectedSessionId)
+      if (found) return found
+    }
+    return filteredSessions[0] ?? null
+  }, [filteredSessions, selectedSessionId])
+
+  const filteredStudentName = useMemo(() => {
+    if (!studentFilterId) return null
+    return (
+      studentsById.get(studentFilterId)?.fullName ??
+      sessions.find((item) => item.studentId === studentFilterId)?.studentFullName ??
+      'aluno selecionado'
+    )
+  }, [studentFilterId, studentsById, sessions])
+
+  const filteredInstructorName = useMemo(() => {
+    if (!instructorFilterId) return null
+    return (
+      instructorsById.get(instructorFilterId)?.name ??
+      sessions.find((item) => item.instructorId === instructorFilterId)?.instructorName ??
+      'instrutor selecionado'
+    )
+  }, [instructorFilterId, instructorsById, sessions])
+
+  function openCreateForm() {
+    setEditingSession(null)
+    setSelectedStudentId(studentFilterId)
+    setSelectedInstructorId(instructorFilterId)
+    setSessionDate(todayIso >= weekBounds.from && todayIso <= weekBounds.to ? todayIso : weekBounds.from)
+    setStartTime('08:00')
+    setEndTime('09:00')
+    setNotes('')
+    setErrorMessage(null)
+    setShowForm(true)
+  }
+
+  function openEditForm(session: TrainingSessionItem) {
+    setEditingSession(session)
+    setSelectedStudentId(session.studentId)
+    setSelectedInstructorId(session.instructorId ?? '')
+    setSessionDate(session.sessionDate)
+    setStartTime(formatTimeShort(session.startTime))
+    setEndTime(formatTimeShort(session.endTime))
+    setNotes(session.notes ?? '')
+    setErrorMessage(null)
+    setShowForm(true)
+  }
+
+  function closeForm() {
+    setShowForm(false)
+    setEditingSession(null)
+  }
+
+  function clearUrlFilters() {
+    const next = new URLSearchParams(searchParams)
+    next.delete('studentId')
+    next.delete('instructorId')
+    setSearchParams(next)
+  }
+
+  function handleInstructorFilterChange(nextInstructorId: string) {
+    const next = new URLSearchParams(searchParams)
+    if (nextInstructorId) next.set('instructorId', nextInstructorId)
+    else next.delete('instructorId')
+    setSearchParams(next)
+  }
+
+  function sortSessions(list: TrainingSessionItem[]): TrainingSessionItem[] {
+    return [...list].sort((a, b) => {
+      const byDate = a.sessionDate.localeCompare(b.sessionDate)
+      return byDate !== 0 ? byDate : a.startTime.localeCompare(b.startTime)
+    })
+  }
+
+  async function handleSubmitSession(e: FormEvent) {
     e.preventDefault()
-    if (!selectedStudentId) {
+    if (!editingSession && !selectedStudentId) {
       setErrorMessage('Selecione o aluno para agendar a sessão.')
       return
     }
-    setCreating(true)
+    setSaving(true)
     setErrorMessage(null)
     setFeedbackMessage(null)
 
     try {
-      const created = await createTrainingSession({
-        studentId: selectedStudentId,
-        sessionDate,
-        startTime,
-        endTime,
-        notes: notes.trim() || null,
-      })
-      if (
-        created.sessionDate >= weekBounds.from &&
-        created.sessionDate <= weekBounds.to &&
-        (!studentFilterId || created.studentId === studentFilterId)
-      ) {
-        setSessions((prev) =>
-          [...prev, created].sort((a, b) => {
-            const byDate = a.sessionDate.localeCompare(b.sessionDate)
-            return byDate !== 0 ? byDate : a.startTime.localeCompare(b.startTime)
-          }),
+      if (editingSession) {
+        const updated = await updateTrainingSession(editingSession.id, {
+          instructorId: selectedInstructorId || null,
+          sessionDate,
+          startTime,
+          endTime,
+          notes: notes.trim() || null,
+        })
+        setSessions((prev) => {
+          const inCurrentRange =
+            updated.sessionDate >= weekBounds.from &&
+            updated.sessionDate <= weekBounds.to &&
+            (!studentFilterId || updated.studentId === studentFilterId)
+          if (!inCurrentRange) {
+            return prev.filter((item) => item.id !== updated.id)
+          }
+          return sortSessions(prev.map((item) => (item.id === updated.id ? updated : item)))
+        })
+        setSelectedSessionId(updated.id)
+        closeForm()
+        setFeedbackMessage(
+          `Sessão de ${updated.studentFullName} atualizada para ${formatDateBR(updated.sessionDate)}.`,
+        )
+      } else {
+        const created = await createTrainingSession({
+          studentId: selectedStudentId,
+          instructorId: selectedInstructorId || null,
+          sessionDate,
+          startTime,
+          endTime,
+          notes: notes.trim() || null,
+        })
+        if (
+          created.sessionDate >= weekBounds.from &&
+          created.sessionDate <= weekBounds.to &&
+          (!studentFilterId || created.studentId === studentFilterId)
+        ) {
+          setSessions((prev) => sortSessions([...prev, created]))
+          setSelectedSessionId(created.id)
+        }
+        setNotes('')
+        closeForm()
+        setFeedbackMessage(
+          `Sessão agendada para ${created.studentFullName} em ${formatDateBR(created.sessionDate)}.`,
         )
       }
-      setNotes('')
-      setShowCreateForm(false)
-      setFeedbackMessage(
-        `Sessão agendada para ${created.studentFullName} em ${formatDateBR(created.sessionDate)}.`,
-      )
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Não foi possível agendar a sessão.',
+        err instanceof Error
+          ? err.message
+          : editingSession
+            ? 'Não foi possível atualizar a sessão.'
+            : 'Não foi possível agendar a sessão.',
       )
     } finally {
-      setCreating(false)
+      setSaving(false)
     }
   }
 
@@ -265,6 +468,7 @@ export function SchedulePage() {
     try {
       await deleteTrainingSession(session.id)
       setSessions((prev) => prev.filter((s) => s.id !== session.id))
+      if (selectedSessionId === session.id) setSelectedSessionId(null)
       setConfirmDeleteId(null)
       setFeedbackMessage(`Sessão de ${session.studentFullName} excluída.`)
     } catch (err) {
@@ -276,41 +480,57 @@ export function SchedulePage() {
     }
   }
 
+  const editingInstructorMissing =
+    Boolean(editingSession?.instructorId) &&
+    !activeInstructors.some((member) => member.id === editingSession?.instructorId)
+
   return (
     <AppShell
       breadcrumb="Painel › Agenda"
       title="Agenda de sessões"
-      subtitle="Acompanhe presenças e horários da semana."
+      subtitle="Acompanhe horários, instrutores, alertas clínicos e presenças da semana."
       headerActions={
         !isInstructor ? (
           <button
             type="button"
-            aria-expanded={showCreateForm}
-            onClick={() => setShowCreateForm((prev) => !prev)}
+            aria-expanded={showForm}
+            onClick={() => (showForm ? closeForm() : openCreateForm())}
             className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-mk-ink px-3.5 text-xs font-medium text-white transition hover:bg-mk-ink/90 dark:bg-mk-ivory dark:text-mk-ink dark:hover:bg-white"
           >
-            {showCreateForm ? (
+            {showForm ? (
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             ) : (
               <Plus className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
             )}
-            <span>{showCreateForm ? 'Fechar formulário' : 'Nova sessão'}</span>
+            <span>{showForm ? 'Fechar formulário' : 'Nova sessão'}</span>
           </button>
         ) : undefined
       }
     >
-      <div className="space-y-5">
-
-        {studentFilterId && (
-          <div className="flex items-center justify-between rounded-[4px] border border-mk-gold/40 bg-[#FFFDF5] px-4 py-2.5 text-xs dark:border-mk-gold/30 dark:bg-mk-dark-surface">
-            <span>Filtrando sessões de um aluno específico.</span>
+      <div className="space-y-4">
+        {(studentFilterId || instructorFilterId) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-mk-gold/40 bg-mk-gold/5 px-4 py-2.5 text-xs text-mk-ink dark:border-mk-gold/30 dark:bg-mk-dark-surface dark:text-mk-ivory">
+            <span>
+              Filtrando agenda
+              {filteredStudentName && (
+                <>
+                  {' '}
+                  de <strong className="font-medium">{filteredStudentName}</strong>
+                </>
+              )}
+              {filteredStudentName && filteredInstructorName && ' · '}
+              {filteredInstructorName && (
+                <>
+                  {' '}
+                  com instrutor <strong className="font-medium">{filteredInstructorName}</strong>
+                </>
+              )}
+              .
+            </span>
             <button
               type="button"
-              onClick={() => {
-                searchParams.delete('studentId')
-                setSearchParams(searchParams)
-              }}
-              className="font-bold uppercase tracking-wider text-mk-gold-text hover:underline dark:text-mk-gold"
+              onClick={clearUrlFilters}
+              className="font-medium text-mk-gold-text hover:underline dark:text-mk-gold"
             >
               Mostrar todos
             </button>
@@ -320,7 +540,7 @@ export function SchedulePage() {
         {errorMessage && (
           <div
             role="alert"
-            className="rounded-[4px] border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-200"
+            className="rounded-xl border border-mk-crimson/30 bg-mk-crimson/5 px-4 py-3 text-sm text-mk-crimson dark:border-mk-crimson/40 dark:bg-mk-crimson/10"
           >
             {errorMessage}
           </div>
@@ -329,33 +549,41 @@ export function SchedulePage() {
         {feedbackMessage && (
           <div
             role="status"
-            className="rounded-[4px] border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-950/40 dark:text-emerald-200"
+            className="rounded-xl border border-mk-emerald/30 bg-mk-emerald/5 px-4 py-3 text-sm text-mk-emerald dark:border-mk-emerald/40 dark:bg-mk-emerald/10"
           >
             {feedbackMessage}
           </div>
         )}
 
-        {!isInstructor && showCreateForm && (
-          <section className="rounded-[6px] border border-mk-gold/40 bg-white p-5 dark:border-mk-gold/30 dark:bg-mk-dark-surface">
-            <h3 className="mb-4 flex items-center gap-2 text-sm font-bold uppercase tracking-[0.14em] text-black dark:text-mk-ivory">
-              <Calendar className="h-4 w-4 text-mk-gold-text dark:text-mk-gold" />
-              Agendar sessão
-            </h3>
+        {!isInstructor && showForm && (
+          <section className="rounded-xl border border-mk-rule bg-white p-5 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+            <div className="mb-4 flex items-center justify-between border-b border-mk-rule pb-3 dark:border-mk-dark-rule">
+              <h3 className="flex items-center gap-2 font-display text-base font-medium text-mk-ink dark:text-mk-ivory">
+                <Calendar className="h-4 w-4 text-mk-gold" aria-hidden="true" />
+                {editingSession ? 'Editar sessão' : 'Agendar sessão'}
+              </h3>
+              <button
+                type="button"
+                onClick={closeForm}
+                aria-label="Cancelar formulário"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-mk-rule text-mk-muted hover:text-mk-ink dark:border-mk-dark-rule dark:text-mk-dark-muted dark:hover:text-mk-ivory"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
 
-            <form onSubmit={handleCreateSession} className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5 sm:col-span-2">
-                <label
-                  htmlFor="schedule-student"
-                  className="block text-[11px] font-bold uppercase tracking-[0.12em] text-mk-stone dark:text-mk-stone-dark"
-                >
+            <form onSubmit={handleSubmitSession} className="grid gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label htmlFor="schedule-student" className={LABEL_CLASS}>
                   Aluno
                 </label>
                 <select
                   id="schedule-student"
                   required
+                  disabled={Boolean(editingSession)}
                   value={selectedStudentId}
                   onChange={(e) => setSelectedStudentId(e.target.value)}
-                  className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-mk-gold focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory"
+                  className={INPUT_CLASS}
                 >
                   <option value="">Selecione um aluno...</option>
                   {students.map((student) => (
@@ -363,14 +591,17 @@ export function SchedulePage() {
                       {student.fullName}
                     </option>
                   ))}
+                  {editingSession &&
+                    !students.some((student) => student.id === editingSession.studentId) && (
+                      <option value={editingSession.studentId}>
+                        {editingSession.studentFullName}
+                      </option>
+                    )}
                 </select>
               </div>
 
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="schedule-date"
-                  className="block text-[11px] font-bold uppercase tracking-[0.12em] text-mk-stone dark:text-mk-stone-dark"
-                >
+              <div>
+                <label htmlFor="schedule-date" className={LABEL_CLASS}>
                   Data da sessão
                 </label>
                 <input
@@ -379,16 +610,13 @@ export function SchedulePage() {
                   required
                   value={sessionDate}
                   onChange={(e) => setSessionDate(e.target.value)}
-                  className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-mk-gold focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory"
+                  className={INPUT_CLASS}
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="schedule-start"
-                    className="block text-[11px] font-bold uppercase tracking-[0.12em] text-mk-stone dark:text-mk-stone-dark"
-                  >
+                <div>
+                  <label htmlFor="schedule-start" className={LABEL_CLASS}>
                     Início
                   </label>
                   <input
@@ -397,14 +625,11 @@ export function SchedulePage() {
                     required
                     value={startTime}
                     onChange={(e) => setStartTime(e.target.value)}
-                    className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-mk-gold focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory"
+                    className={INPUT_CLASS}
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="schedule-end"
-                    className="block text-[11px] font-bold uppercase tracking-[0.12em] text-mk-stone dark:text-mk-stone-dark"
-                  >
+                <div>
+                  <label htmlFor="schedule-end" className={LABEL_CLASS}>
                     Término
                   </label>
                   <input
@@ -413,16 +638,37 @@ export function SchedulePage() {
                     required
                     value={endTime}
                     onChange={(e) => setEndTime(e.target.value)}
-                    className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-mk-gold focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory"
+                    className={INPUT_CLASS}
                   />
                 </div>
               </div>
 
-              <div className="space-y-1.5 sm:col-span-2">
-                <label
-                  htmlFor="schedule-notes"
-                  className="block text-[11px] font-bold uppercase tracking-[0.12em] text-mk-stone dark:text-mk-stone-dark"
+              <div>
+                <label htmlFor="schedule-instructor" className={LABEL_CLASS}>
+                  Instrutor (opcional)
+                </label>
+                <select
+                  id="schedule-instructor"
+                  value={selectedInstructorId}
+                  onChange={(e) => setSelectedInstructorId(e.target.value)}
+                  className={INPUT_CLASS}
                 >
+                  <option value="">Sem instrutor definido</option>
+                  {activeInstructors.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {member.name}
+                    </option>
+                  ))}
+                  {editingInstructorMissing && editingSession?.instructorId && (
+                    <option value={editingSession.instructorId}>
+                      {editingSession.instructorName ?? 'Instrutor atual'}
+                    </option>
+                  )}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="schedule-notes" className={LABEL_CLASS}>
                   Observações (opcional)
                 </label>
                 <input
@@ -432,18 +678,29 @@ export function SchedulePage() {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Ex.: Foco em membros inferiores / adaptação"
-                  className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-mk-gold focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory"
+                  className={INPUT_CLASS}
                 />
               </div>
 
-              <div className="flex justify-end sm:col-span-2">
+              <div className="flex items-center justify-end gap-2 sm:col-span-2">
+                <button
+                  type="button"
+                  onClick={closeForm}
+                  className="inline-flex h-9 items-center rounded-lg border border-mk-rule bg-white px-3.5 text-xs font-medium text-mk-muted transition hover:text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted dark:hover:text-mk-ivory"
+                >
+                  Cancelar
+                </button>
                 <button
                   type="submit"
-                  disabled={creating}
-                  className="inline-flex h-10 items-center gap-2 rounded-[4px] bg-black px-4 text-xs font-bold uppercase tracking-[0.14em] text-white transition hover:bg-mk-charcoal disabled:opacity-50 dark:bg-mk-gold dark:text-black dark:hover:bg-mk-gold-hover"
+                  disabled={saving}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-mk-ink px-4 text-xs font-medium text-white transition hover:bg-mk-ink/90 disabled:opacity-50 dark:bg-mk-ivory dark:text-mk-ink dark:hover:bg-white"
                 >
-                  <Check className="h-3.5 w-3.5" />
-                  {creating ? 'Agendando...' : 'Confirmar agendamento'}
+                  <Check className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                  {saving
+                    ? 'Salvando...'
+                    : editingSession
+                      ? 'Salvar alterações'
+                      : 'Confirmar agendamento'}
                 </button>
               </div>
             </form>
@@ -451,66 +708,129 @@ export function SchedulePage() {
         )}
 
         <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-[4px] border border-mk-hairline bg-white p-3.5 dark:border-white/10 dark:bg-mk-dark-surface">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-mk-stone dark:text-mk-stone-dark">
-              Agendadas
-            </span>
-            <p className="mt-1 font-serif text-2xl font-semibold">{summary.scheduled}</p>
+          <div className="rounded-xl border border-mk-rule bg-white p-4 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+            <div className="flex items-center gap-2 text-xs text-mk-muted dark:text-mk-dark-muted">
+              <span className="h-1.5 w-1.5 rounded-full bg-mk-gold" aria-hidden="true" />
+              <span>Agendadas</span>
+            </div>
+            <p className="mt-2 font-mono text-2xl font-medium text-mk-ink dark:text-mk-ivory">
+              {summary.scheduled}
+            </p>
           </div>
-          <div className="rounded-[4px] border border-mk-hairline bg-white p-3.5 dark:border-white/10 dark:bg-mk-dark-surface">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-300">
-              Presenças
-            </span>
-            <p className="mt-1 font-serif text-2xl font-semibold">{summary.completed}</p>
+          <div className="rounded-xl border border-mk-rule bg-white p-4 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+            <div className="flex items-center gap-2 text-xs text-mk-muted dark:text-mk-dark-muted">
+              <span className="h-1.5 w-1.5 rounded-full bg-mk-emerald" aria-hidden="true" />
+              <span>Presenças</span>
+            </div>
+            <p className="mt-2 font-mono text-2xl font-medium text-mk-ink dark:text-mk-ivory">
+              {summary.completed}
+            </p>
           </div>
-          <div className="rounded-[4px] border border-mk-hairline bg-white p-3.5 dark:border-white/10 dark:bg-mk-dark-surface">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-rose-700 dark:text-rose-300">
-              Faltas
-            </span>
-            <p className="mt-1 font-serif text-2xl font-semibold">{summary.missed}</p>
+          <div className="rounded-xl border border-mk-rule bg-white p-4 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+            <div className="flex items-center gap-2 text-xs text-mk-muted dark:text-mk-dark-muted">
+              <span className="h-1.5 w-1.5 rounded-full bg-mk-crimson" aria-hidden="true" />
+              <span>Faltas</span>
+            </div>
+            <p className="mt-2 font-mono text-2xl font-medium text-mk-ink dark:text-mk-ivory">
+              {summary.missed}
+            </p>
           </div>
-          <div className="rounded-[4px] border border-mk-hairline bg-white p-3.5 dark:border-white/10 dark:bg-mk-dark-surface">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-mk-gold-text dark:text-mk-gold">
-              Frequência
-            </span>
-            <p className="mt-1 font-serif text-2xl font-semibold">{summary.rate.toFixed(0)}%</p>
+          <div className="rounded-xl border border-mk-rule bg-white p-4 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+            <div className="flex items-center gap-2 text-xs text-mk-muted dark:text-mk-dark-muted">
+              <span className="h-1.5 w-1.5 rounded-full bg-mk-ink/30 dark:bg-mk-ivory/40" aria-hidden="true" />
+              <span>Frequência</span>
+            </div>
+            <p className="mt-2 font-mono text-2xl font-medium text-mk-ink dark:text-mk-ivory">
+              {summary.rate.toFixed(0)}%
+            </p>
           </div>
         </section>
 
-        <div className="flex flex-col justify-between gap-3 rounded-[4px] border border-mk-hairline bg-white p-3.5 sm:flex-row sm:items-center dark:border-white/10 dark:bg-mk-dark-surface">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setWeekOffset((w) => w - 1)}
-              aria-label="Semana anterior"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-mk-hairline text-black hover:border-black dark:border-white/15 dark:text-mk-ivory dark:hover:border-mk-gold"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setWeekOffset(0)}
-              className="inline-flex h-8 items-center rounded-[4px] border border-mk-hairline px-3 text-[11px] font-bold uppercase tracking-wider text-black hover:border-black dark:border-white/15 dark:text-mk-ivory dark:hover:border-mk-gold"
-            >
-              Esta semana
-            </button>
-            <button
-              type="button"
-              onClick={() => setWeekOffset((w) => w + 1)}
-              aria-label="Próxima semana"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-mk-hairline text-black hover:border-black dark:border-white/15 dark:text-mk-ivory dark:hover:border-mk-gold"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-            <span className="ml-1 text-xs font-medium text-mk-stone dark:text-mk-stone-dark">
-              {formatDateBR(weekBounds.from)} — {formatDateBR(weekBounds.to)}
-            </span>
+        <div className="flex flex-col gap-3 rounded-xl border border-mk-rule bg-white p-3.5 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setWeekOffset((w) => w - 1)}
+                aria-label="Semana anterior"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-mk-rule text-mk-ink transition hover:border-mk-ink dark:border-mk-dark-rule dark:text-mk-ivory dark:hover:border-mk-gold"
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setWeekOffset(0)}
+                className="inline-flex h-8 items-center rounded-lg border border-mk-rule px-3 text-xs font-medium text-mk-ink transition hover:border-mk-ink dark:border-mk-dark-rule dark:text-mk-ivory dark:hover:border-mk-gold"
+              >
+                Esta semana
+              </button>
+              <button
+                type="button"
+                onClick={() => setWeekOffset((w) => w + 1)}
+                aria-label="Próxima semana"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-mk-rule text-mk-ink transition hover:border-mk-ink dark:border-mk-dark-rule dark:text-mk-ivory dark:hover:border-mk-gold"
+              >
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <span className="ml-1 font-mono text-xs text-mk-muted dark:text-mk-dark-muted">
+                {formatDateBR(weekBounds.from)} — {formatDateBR(weekBounds.to)}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {!isInstructor && teamUsers.length > 0 && (
+                <select
+                  aria-label="Filtrar por instrutor"
+                  value={instructorFilterId}
+                  onChange={(e) => handleInstructorFilterChange(e.target.value)}
+                  className="h-8 rounded-lg border border-mk-rule bg-white px-2.5 text-xs text-mk-ink focus:border-mk-ink focus:outline-none dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:focus:border-mk-gold"
+                >
+                  <option value="">Todos os instrutores</option>
+                  {teamUsers.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {member.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <div
+                role="group"
+                aria-label="Modo de visualização"
+                className="inline-flex rounded-lg border border-mk-rule bg-mk-surface p-0.5 dark:border-mk-dark-rule dark:bg-mk-dark-elevated"
+              >
+                <button
+                  type="button"
+                  aria-pressed={viewMode === 'week'}
+                  onClick={() => setViewMode('week')}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                    viewMode === 'week'
+                      ? 'bg-white text-mk-ink shadow-xs dark:bg-mk-dark-surface dark:text-mk-ivory'
+                      : 'text-mk-muted hover:text-mk-ink dark:text-mk-dark-muted dark:hover:text-mk-ivory'
+                  }`}
+                >
+                  Semana
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={viewMode === 'list'}
+                  onClick={() => setViewMode('list')}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                    viewMode === 'list'
+                      ? 'bg-white text-mk-ink shadow-xs dark:bg-mk-dark-surface dark:text-mk-ivory'
+                      : 'text-mk-muted hover:text-mk-ink dark:text-mk-dark-muted dark:hover:text-mk-ivory'
+                  }`}
+                >
+                  Lista
+                </button>
+              </div>
+            </div>
           </div>
 
           <div
             role="group"
             aria-label="Filtrar por status da sessão"
-            className="flex flex-wrap gap-1.5"
+            className="flex flex-wrap gap-1.5 border-t border-mk-rule pt-3 dark:border-mk-dark-rule"
           >
             {(['ALL', 'SCHEDULED', 'COMPLETED', 'MISSED', 'CANCELED'] as const).map((status) => (
               <button
@@ -518,55 +838,397 @@ export function SchedulePage() {
                 type="button"
                 aria-pressed={statusFilter === status}
                 onClick={() => setStatusFilter(status)}
-                className={`rounded-[3px] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
                   statusFilter === status
-                    ? 'bg-black text-white dark:bg-mk-gold dark:text-black'
-                    : 'bg-mk-alabaster text-mk-stone hover:text-black dark:bg-mk-elevated dark:text-mk-stone-dark dark:hover:text-mk-ivory'
+                    ? 'border-mk-ink bg-mk-ink text-white dark:border-mk-ivory dark:bg-mk-ivory dark:text-mk-ink'
+                    : 'border-mk-rule bg-white text-mk-muted hover:border-mk-ink/40 hover:text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated/40 dark:text-mk-dark-muted dark:hover:text-mk-ivory'
                 }`}
               >
-                {status === 'ALL' ? 'Todas' : TRAINING_SESSION_STATUS_LABELS[status]}
+                {status !== 'ALL' && (
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${SESSION_DOT_CLASS[status]}`}
+                    aria-hidden="true"
+                  />
+                )}
+                <span>
+                  {status === 'ALL'
+                    ? 'Todas'
+                    : status === 'SCHEDULED'
+                      ? 'Agendadas'
+                      : TRAINING_SESSION_STATUS_LABELS[status]}
+                </span>
               </button>
             ))}
           </div>
         </div>
 
         {loading ? (
-          <div className="rounded-[4px] border border-mk-hairline bg-white p-6 text-sm text-mk-stone dark:border-white/10 dark:bg-mk-dark-surface dark:text-mk-stone-dark">
+          <div className="rounded-xl border border-mk-rule bg-white p-6 text-sm text-mk-muted dark:border-mk-dark-rule dark:bg-mk-dark-surface dark:text-mk-dark-muted">
             Carregando sessões da semana...
           </div>
-        ) : groupedByDate.length === 0 ? (
-          <div className="rounded-[4px] border border-mk-hairline bg-white p-6 text-center text-sm text-mk-stone dark:border-white/10 dark:bg-mk-dark-surface dark:text-mk-stone-dark">
-            Nenhuma sessão encontrada para este período.
+        ) : filteredSessions.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 rounded-xl border border-mk-rule bg-white p-10 text-center dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+            <Calendar className="h-6 w-6 text-mk-muted" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-mk-ink dark:text-mk-ivory">
+                Nenhuma sessão encontrada para este período.
+              </p>
+              <p className="text-xs text-mk-muted dark:text-mk-dark-muted">
+                Ajuste os filtros ou agende uma nova sessão para esta semana.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {(statusFilter !== 'ALL' || instructorFilterId || studentFilterId) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('ALL')
+                    clearUrlFilters()
+                  }}
+                  className="inline-flex h-8 items-center rounded-lg border border-mk-rule bg-white px-3 text-xs font-medium text-mk-ink hover:border-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+                >
+                  Limpar filtros
+                </button>
+              )}
+              {!isInstructor && (
+                <button
+                  type="button"
+                  onClick={openCreateForm}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-mk-ink px-3 text-xs font-medium text-white hover:bg-mk-ink/90 dark:bg-mk-ivory dark:text-mk-ink dark:hover:bg-white"
+                >
+                  <Plus className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                  <span>Agendar sessão</span>
+                </button>
+              )}
+            </div>
+          </div>
+        ) : viewMode === 'week' ? (
+          <div className="grid gap-4 lg:grid-cols-12 lg:items-start">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 lg:col-span-8">
+              {visibleWeekDays.map((day) => {
+                const daySessions = sessionsByDayIso.get(day.iso) ?? []
+                const isToday = day.iso === todayIso
+                return (
+                  <section
+                    key={day.iso}
+                    aria-label={`${day.label} ${day.dayNum}`}
+                    className={`flex min-h-[168px] flex-col rounded-xl border bg-white p-3.5 dark:bg-mk-dark-surface ${
+                      isToday
+                        ? 'border-mk-rule border-t-2 border-t-mk-gold dark:border-mk-dark-rule dark:border-t-mk-gold'
+                        : 'border-mk-rule dark:border-mk-dark-rule'
+                    }`}
+                  >
+                    <header className="mb-3 flex items-center justify-between border-b border-mk-rule pb-2 dark:border-mk-dark-rule">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-xs font-medium text-mk-ink dark:text-mk-ivory">
+                          {day.label}
+                        </span>
+                        <span className="font-mono text-xs text-mk-muted dark:text-mk-dark-muted">
+                          {day.dayNum}
+                        </span>
+                      </div>
+                      {isToday && (
+                        <span className="rounded-md bg-mk-gold/15 px-1.5 py-0.5 text-[10px] font-medium text-mk-gold-text dark:text-mk-gold">
+                          Hoje
+                        </span>
+                      )}
+                    </header>
+
+                    {daySessions.length === 0 ? (
+                      <p className="my-auto text-center text-xs text-mk-muted/70 dark:text-mk-dark-muted/70">
+                        Sem sessões
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {daySessions.map((session) => {
+                          const isSelected = activeSession?.id === session.id
+                          const student = studentsById.get(session.studentId)
+                          const hasAlert = Boolean(student?.hasHealthAlerts)
+                          const initials = getInitials(session.instructorName)
+
+                          return (
+                            <button
+                              key={session.id}
+                              type="button"
+                              aria-pressed={isSelected}
+                              onClick={() => setSelectedSessionId(session.id)}
+                              className={`w-full rounded-lg border p-2.5 text-left transition ${
+                                isSelected
+                                  ? 'border-mk-ink bg-mk-surface/80 dark:border-mk-gold dark:bg-mk-dark-elevated'
+                                  : 'border-mk-rule bg-white hover:border-mk-ink/40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated/40 dark:hover:border-mk-gold/50'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1.5">
+                                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-mk-muted dark:text-mk-dark-muted">
+                                  <span
+                                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${SESSION_DOT_CLASS[session.status]}`}
+                                    aria-hidden="true"
+                                  />
+                                  {formatTimeShort(session.startTime)}
+                                </span>
+
+                                <div className="flex items-center gap-1">
+                                  {hasAlert && (
+                                    <span
+                                      title={getHealthAlertSummary(student) ?? 'Alerta clínico'}
+                                      className="h-2 w-2 rounded-full bg-mk-amber"
+                                    >
+                                      <span className="sr-only">Alerta clínico</span>
+                                    </span>
+                                  )}
+                                  {initials && (
+                                    <span
+                                      title={session.instructorName ?? undefined}
+                                      className="inline-flex h-5 items-center rounded bg-mk-surface px-1 font-mono text-[10px] font-medium text-mk-muted dark:bg-mk-dark-surface dark:text-mk-dark-muted"
+                                    >
+                                      {initials}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <p className="mt-1 truncate text-xs font-medium text-mk-ink dark:text-mk-ivory">
+                                {session.studentFullName}
+                              </p>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </section>
+                )
+              })}
+            </div>
+
+            <aside
+              aria-label="Detalhes da sessão selecionada"
+              className="rounded-xl border border-mk-rule bg-white p-5 lg:col-span-4 lg:sticky lg:top-6 dark:border-mk-dark-rule dark:bg-mk-dark-surface"
+            >
+              {activeSession ? (() => {
+                const student = studentsById.get(activeSession.studentId)
+                const alertSummary = getHealthAlertSummary(student)
+                const isBusy = busySessionId === activeSession.id
+                const noteHref = `/alunos/${activeSession.studentId}?tab=training&newNote=1&sessionDate=${activeSession.sessionDate}`
+                const whatsappHref = activeSession.studentPhone
+                  ? buildWhatsAppUrl(
+                      activeSession.studentPhone,
+                      `Olá, ${activeSession.studentFullName}! Lembrete do seu treino em ${formatDateBR(activeSession.sessionDate)} às ${formatTimeShort(activeSession.startTime)}.`,
+                    )
+                  : null
+
+                return (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2 border-b border-mk-rule pb-3 dark:border-mk-dark-rule">
+                      <span className="font-mono text-xs text-mk-muted dark:text-mk-dark-muted">
+                        {formatDateBR(activeSession.sessionDate)} ·{' '}
+                        {formatTimeShort(activeSession.startTime)} –{' '}
+                        {formatTimeShort(activeSession.endTime)}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-mk-ink dark:text-mk-ivory">
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${SESSION_DOT_CLASS[activeSession.status]}`}
+                          aria-hidden="true"
+                        />
+                        {TRAINING_SESSION_STATUS_LABELS[activeSession.status]}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <Link
+                        to={`/alunos/${activeSession.studentId}`}
+                        className="group inline-flex items-center gap-1 font-display text-lg font-medium text-mk-ink hover:text-mk-gold-text dark:text-mk-ivory dark:hover:text-mk-gold"
+                      >
+                        <span>{activeSession.studentFullName}</span>
+                        <ArrowUpRight
+                          className="h-4 w-4 text-mk-muted transition group-hover:text-mk-gold"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                      {activeSession.instructorName && (
+                        <p className="text-xs text-mk-muted dark:text-mk-dark-muted">
+                          Instrutor:{' '}
+                          <span className="font-medium text-mk-ink dark:text-mk-ivory">
+                            {activeSession.instructorName}
+                          </span>
+                        </p>
+                      )}
+                    </div>
+
+                    {alertSummary && (
+                      <div
+                        role="note"
+                        className="flex items-start gap-2 rounded-lg border border-mk-amber/30 bg-mk-amber/10 p-3 text-xs text-mk-amber"
+                      >
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <div>
+                          <p className="font-medium">Alerta clínico</p>
+                          <p className="mt-0.5 text-mk-ink/80 dark:text-mk-ivory/80">
+                            {alertSummary}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    {activeSession.notes && (
+                      <div className="rounded-lg border border-mk-rule bg-mk-surface/50 p-3 dark:border-mk-dark-rule dark:bg-mk-dark-elevated/40">
+                        <p className="text-[11px] font-medium text-mk-muted dark:text-mk-dark-muted">
+                          Observações
+                        </p>
+                        <p className="mt-1 text-xs text-mk-ink dark:text-mk-ivory">
+                          {activeSession.notes}
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={isBusy || activeSession.status === 'COMPLETED'}
+                        onClick={() => handleAttendance(activeSession, 'COMPLETED')}
+                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-mk-ink px-3 text-xs font-medium text-white transition hover:bg-mk-ink/90 disabled:opacity-40 dark:bg-mk-ivory dark:text-mk-ink dark:hover:bg-white"
+                      >
+                        <UserCheck className="h-3.5 w-3.5 text-mk-emerald" aria-hidden="true" />
+                        <span>Marcar presença</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy || activeSession.status === 'MISSED'}
+                        onClick={() => handleAttendance(activeSession, 'MISSED')}
+                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-mk-rule bg-white px-3 text-xs font-medium text-mk-crimson transition hover:border-mk-crimson/50 disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated"
+                      >
+                        <UserX className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Marcar falta</span>
+                      </button>
+                    </div>
+
+                    <div className="space-y-2 border-t border-mk-rule pt-3 dark:border-mk-dark-rule">
+                      <Link
+                        to={noteHref}
+                        className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-mk-rule bg-white px-3 text-xs font-medium text-mk-ink transition hover:border-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
+                      >
+                        <NotebookPen className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                        <span>Registrar nota de treino</span>
+                      </Link>
+
+                      <div className="flex flex-wrap gap-2">
+                        {!isInstructor && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => openEditForm(activeSession)}
+                            className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-ink transition hover:border-mk-ink disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Editar horário</span>
+                          </button>
+                        )}
+                        {whatsappHref && (
+                          <a
+                            href={whatsappHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-emerald transition hover:border-mk-emerald/50 dark:border-mk-dark-rule dark:bg-mk-dark-elevated"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>WhatsApp</span>
+                          </a>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            handleAttendance(
+                              activeSession,
+                              activeSession.status === 'CANCELED' ? 'SCHEDULED' : 'CANCELED',
+                            )
+                          }
+                          className="inline-flex h-8 flex-1 items-center justify-center rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-muted transition hover:text-mk-ink disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted dark:hover:text-mk-ivory"
+                        >
+                          {activeSession.status === 'CANCELED' ? 'Reabrir sessão' : 'Cancelar sessão'}
+                        </button>
+
+                        {!isInstructor &&
+                          (confirmDeleteId === activeSession.id ? (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleDelete(activeSession)}
+                              className="inline-flex h-8 items-center rounded-lg bg-mk-crimson px-3 text-xs font-medium text-white hover:bg-mk-crimson/90"
+                            >
+                              Confirmar exclusão
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              aria-label={`Excluir sessão de ${activeSession.studentFullName}`}
+                              onClick={() => setConfirmDeleteId(activeSession.id)}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-mk-rule text-mk-crimson transition hover:border-mk-crimson/50 dark:border-mk-dark-rule"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })() : (
+                <p className="text-xs text-mk-muted dark:text-mk-dark-muted">
+                  Selecione uma sessão na grade para ver os detalhes.
+                </p>
+              )}
+            </aside>
           </div>
         ) : (
           <div className="space-y-4">
             {groupedByDate.map(([date, daySessions]) => (
               <section
                 key={date}
-                className="rounded-[6px] border border-mk-hairline bg-white p-4 dark:border-white/10 dark:bg-mk-dark-surface"
+                className="rounded-xl border border-mk-rule bg-white p-5 dark:border-mk-dark-rule dark:bg-mk-dark-surface"
               >
-                <h3 className="mb-3 flex items-center gap-2 border-b border-mk-hairline pb-2 text-xs font-bold uppercase tracking-[0.16em] text-mk-gold-text dark:border-white/10 dark:text-mk-gold">
-                  <Calendar className="h-3.5 w-3.5" />
-                  {formatDateBR(date)}
-                </h3>
+                <div className="mb-3 flex items-center justify-between border-b border-mk-rule pb-2.5 dark:border-mk-dark-rule">
+                  <h3 className="flex items-center gap-2 font-mono text-xs font-medium text-mk-ink dark:text-mk-ivory">
+                    <Calendar className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                    {formatDateBR(date)}
+                  </h3>
+                  {date === todayIso && (
+                    <span className="rounded-md bg-mk-gold/15 px-1.5 py-0.5 text-[10px] font-medium text-mk-gold-text dark:text-mk-gold">
+                      Hoje
+                    </span>
+                  )}
+                </div>
 
-                <div className="divide-y divide-mk-hairline dark:divide-white/10">
+                <div className="divide-y divide-mk-rule dark:divide-mk-dark-rule">
                   {daySessions.map((session) => {
                     const isBusy = busySessionId === session.id
+                    const student = studentsById.get(session.studentId)
+                    const alertSummary = getHealthAlertSummary(student)
+                    const noteHref = `/alunos/${session.studentId}?tab=training&newNote=1&sessionDate=${session.sessionDate}`
+                    const whatsappHref = session.studentPhone
+                      ? buildWhatsAppUrl(
+                          session.studentPhone,
+                          `Olá, ${session.studentFullName}! Lembrete do seu treino em ${formatDateBR(session.sessionDate)} às ${formatTimeShort(session.startTime)}.`,
+                        )
+                      : null
+
                     return (
                       <div
                         key={session.id}
-                        className="flex flex-col justify-between gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
+                        className="flex flex-col justify-between gap-3 py-3.5 first:pt-0 last:pb-0 lg:flex-row lg:items-center"
                       >
                         <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="inline-flex items-center gap-1 text-xs font-bold text-black dark:text-mk-ivory">
-                              <Clock className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" />
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <span className="font-mono text-xs text-mk-ink dark:text-mk-ivory">
                               {formatTimeShort(session.startTime)} – {formatTimeShort(session.endTime)}
                             </span>
-                            <span
-                              className={`rounded-[3px] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${STATUS_BADGE_CLASSES[session.status]}`}
-                            >
+                            <span className="inline-flex items-center gap-1.5 text-xs text-mk-muted dark:text-mk-dark-muted">
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${SESSION_DOT_CLASS[session.status]}`}
+                                aria-hidden="true"
+                              />
                               {TRAINING_SESSION_STATUS_LABELS[session.status]}
                             </span>
                           </div>
@@ -574,19 +1236,26 @@ export function SchedulePage() {
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                             <Link
                               to={`/alunos/${session.studentId}`}
-                              className="font-serif text-base font-semibold text-black hover:text-mk-gold-text dark:text-mk-ivory dark:hover:text-mk-gold"
+                              className="font-display text-base font-medium text-mk-ink hover:text-mk-gold-text dark:text-mk-ivory dark:hover:text-mk-gold"
                             >
                               {session.studentFullName}
                             </Link>
                             {session.instructorName && (
-                              <span className="text-xs text-mk-stone dark:text-mk-stone-dark">
+                              <span className="text-xs text-mk-muted dark:text-mk-dark-muted">
                                 Instrutor: {session.instructorName}
                               </span>
                             )}
                           </div>
 
+                          {alertSummary && (
+                            <p className="inline-flex items-center gap-1.5 rounded-md bg-mk-amber/10 px-2 py-0.5 text-[11px] font-medium text-mk-amber">
+                              <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span>{alertSummary}</span>
+                            </p>
+                          )}
+
                           {session.notes && (
-                            <p className="text-xs text-mk-stone dark:text-mk-stone-dark">
+                            <p className="text-xs text-mk-muted dark:text-mk-dark-muted">
                               {session.notes}
                             </p>
                           )}
@@ -598,9 +1267,9 @@ export function SchedulePage() {
                             disabled={isBusy || session.status === 'COMPLETED'}
                             onClick={() => handleAttendance(session, 'COMPLETED')}
                             aria-label={`Marcar presença de ${session.studentFullName}`}
-                            className="inline-flex h-8 items-center gap-1 rounded-[3px] border border-emerald-300 bg-emerald-50 px-2.5 text-[11px] font-bold uppercase tracking-wider text-emerald-800 hover:bg-emerald-100 disabled:opacity-40 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-emerald transition hover:border-mk-emerald/50 disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated"
                           >
-                            <UserCheck className="h-3.5 w-3.5" />
+                            <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Presente</span>
                           </button>
 
@@ -609,11 +1278,46 @@ export function SchedulePage() {
                             disabled={isBusy || session.status === 'MISSED'}
                             onClick={() => handleAttendance(session, 'MISSED')}
                             aria-label={`Marcar falta de ${session.studentFullName}`}
-                            className="inline-flex h-8 items-center gap-1 rounded-[3px] border border-rose-300 bg-rose-50 px-2.5 text-[11px] font-bold uppercase tracking-wider text-rose-800 hover:bg-rose-100 disabled:opacity-40 dark:border-rose-700/60 dark:bg-rose-950/40 dark:text-rose-300"
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-crimson transition hover:border-mk-crimson/50 disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated"
                           >
-                            <UserX className="h-3.5 w-3.5" />
+                            <UserX className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Falta</span>
                           </button>
+
+                          <Link
+                            to={noteHref}
+                            aria-label={`Registrar nota de ${session.studentFullName}`}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-ink transition hover:border-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
+                          >
+                            <NotebookPen className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                            <span>Nota</span>
+                          </Link>
+
+                          {whatsappHref && (
+                            <a
+                              href={whatsappHref}
+                              target="_blank"
+                              rel="noreferrer"
+                              aria-label={`WhatsApp de ${session.studentFullName}`}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-emerald transition hover:border-mk-emerald/50 dark:border-mk-dark-rule dark:bg-mk-dark-elevated"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>WhatsApp</span>
+                            </a>
+                          )}
+
+                          {!isInstructor && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              aria-label={`Editar sessão de ${session.studentFullName}`}
+                              onClick={() => openEditForm(session)}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-muted transition hover:border-mk-ink hover:text-mk-ink disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted dark:hover:text-mk-ivory"
+                            >
+                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Editar</span>
+                            </button>
+                          )}
 
                           <button
                             type="button"
@@ -624,7 +1328,7 @@ export function SchedulePage() {
                                 session.status === 'CANCELED' ? 'SCHEDULED' : 'CANCELED',
                               )
                             }
-                            className="inline-flex h-8 items-center rounded-[3px] border border-mk-hairline bg-white px-2.5 text-[11px] font-semibold text-mk-stone hover:border-black hover:text-black disabled:opacity-40 dark:border-white/15 dark:bg-mk-elevated dark:text-mk-stone-dark dark:hover:text-mk-ivory"
+                            className="inline-flex h-8 items-center rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-muted transition hover:border-mk-ink hover:text-mk-ink disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted dark:hover:text-mk-ivory"
                           >
                             {session.status === 'CANCELED' ? 'Reabrir' : 'Cancelar'}
                           </button>
@@ -635,7 +1339,7 @@ export function SchedulePage() {
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => handleDelete(session)}
-                                className="inline-flex h-8 items-center rounded-[3px] bg-rose-600 px-2.5 text-[11px] font-bold text-white hover:bg-rose-700"
+                                className="inline-flex h-8 items-center rounded-lg bg-mk-crimson px-2.5 text-xs font-medium text-white hover:bg-mk-crimson/90"
                               >
                                 Confirmar exclusão
                               </button>
@@ -645,9 +1349,9 @@ export function SchedulePage() {
                                 disabled={isBusy}
                                 aria-label={`Excluir sessão de ${session.studentFullName}`}
                                 onClick={() => setConfirmDeleteId(session.id)}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-[3px] border border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-800/50 dark:text-rose-300 dark:hover:bg-rose-950/40"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-mk-rule text-mk-crimson transition hover:border-mk-crimson/50 dark:border-mk-dark-rule"
                               >
-                                <Trash2 className="h-3.5 w-3.5" />
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>
                             ))}
                         </div>

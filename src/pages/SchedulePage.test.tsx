@@ -1,10 +1,11 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as scheduleService from '../services/scheduleService'
 import type { TrainingSessionItem } from '../services/scheduleService'
 import * as studentService from '../services/studentService'
+import * as userService from '../services/userService'
 import { SchedulePage } from './SchedulePage'
 
 function buildTodayIso(): string {
@@ -60,9 +61,9 @@ describe('SchedulePage', () => {
           primaryGoalOther: null,
           weeklyAvailability: 'Manhãs',
           intendedWeeklyFrequency: 4,
-          hasHealthAlerts: false,
-          healthAlertsCount: 0,
-          healthAlerts: [],
+          hasHealthAlerts: true,
+          healthAlertsCount: 1,
+          healthAlerts: ['Hérnia de disco lombar'],
           status: 'ACTIVE',
           createdAt: '2026-12-01T10:00:00Z',
         },
@@ -72,14 +73,35 @@ describe('SchedulePage', () => {
       totalElements: 1,
       totalPages: 1,
     })
+    vi.spyOn(userService, 'listTeamUsers').mockResolvedValue([
+      {
+        id: 'user-1',
+        name: 'Personal MK',
+        email: 'admin@mkstudio.local',
+        role: 'ADMIN',
+        active: true,
+        createdAt: '2026-11-01T10:00:00Z',
+      },
+      {
+        id: 'user-2',
+        name: 'Camila Souza',
+        email: 'camila@mkstudio.local',
+        role: 'INSTRUCTOR',
+        active: true,
+        createdAt: '2026-11-02T10:00:00Z',
+      },
+    ])
   })
 
-  it('lista sessões, agenda nova sessão como ADMIN e registra presença', async () => {
+  it('lista sessões com alerta clínico, agenda nova sessão como ADMIN e registra presença', async () => {
+    const todayIso = buildTodayIso()
     const initial = makeSession()
     const created = makeSession({
       id: 'session-2',
       startTime: '10:00:00',
       endTime: '11:00:00',
+      instructorId: 'user-2',
+      instructorName: 'Camila Souza',
       notes: 'Foco em costas',
     })
 
@@ -104,11 +126,20 @@ describe('SchedulePage', () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByText('Maria Silva')).toBeInTheDocument()
+    expect(await screen.findByText('Hérnia de disco lombar')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^lista$/i }))
+
+    expect(screen.getByText('Maria Silva')).toBeInTheDocument()
     expect(screen.getByText(/08:00 – 09:00/)).toBeInTheDocument()
+    expect(screen.getByText('Hérnia de disco lombar')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /registrar nota de maria silva/i })).toHaveAttribute(
+      'href',
+      `/alunos/student-1?tab=training&newNote=1&sessionDate=${todayIso}`,
+    )
 
     await user.click(screen.getByRole('button', { name: /nova sessão/i }))
     await user.selectOptions(screen.getByLabelText(/^aluno$/i), 'student-1')
+    await user.selectOptions(screen.getByLabelText(/instrutor \(opcional\)/i), 'user-2')
     await user.type(screen.getByLabelText(/observações/i), 'Foco em costas')
     await user.click(screen.getByRole('button', { name: /confirmar agendamento/i }))
 
@@ -116,6 +147,7 @@ describe('SchedulePage', () => {
       expect(createSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           studentId: 'student-1',
+          instructorId: 'user-2',
           notes: 'Foco em costas',
         }),
       )
@@ -133,7 +165,7 @@ describe('SchedulePage', () => {
     })
   })
 
-  it('oculta criação e exclusão de sessões para INSTRUCTOR mas permite marcar presença', async () => {
+  it('oculta criação, edição e exclusão para INSTRUCTOR mas permite marcar presença e ver alertas', async () => {
     localStorage.setItem(
       'mk_studio_admin_user',
       JSON.stringify({
@@ -144,7 +176,9 @@ describe('SchedulePage', () => {
       }),
     )
     vi.spyOn(scheduleService, 'listTrainingSessions').mockResolvedValue([makeSession()])
+    const teamSpy = vi.spyOn(userService, 'listTeamUsers')
 
+    const user = userEvent.setup()
     render(
       <MemoryRouter initialEntries={['/agenda']}>
         <Routes>
@@ -153,13 +187,171 @@ describe('SchedulePage', () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByText('Maria Silva')).toBeInTheDocument()
+    expect(await screen.findByText('Hérnia de disco lombar')).toBeInTheDocument()
+    expect(teamSpy).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: /nova sessão/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /editar horário/i })).not.toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: /excluir sessão de maria silva/i }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /marcar presença/i })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /^lista$/i }))
+    expect(screen.getByText('Maria Silva')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /editar sessão de maria silva/i }),
     ).not.toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: /marcar presença de maria silva/i }),
     ).toBeInTheDocument()
+  })
+
+  it('permite editar horário, instrutor e observações de uma sessão existente', async () => {
+    const initial = makeSession()
+    const updated = makeSession({
+      startTime: '09:30:00',
+      endTime: '10:30:00',
+      instructorId: 'user-2',
+      instructorName: 'Camila Souza',
+      notes: 'Ajustado para manhã',
+    })
+
+    vi.spyOn(scheduleService, 'listTrainingSessions').mockResolvedValue([initial])
+    const updateSpy = vi
+      .spyOn(scheduleService, 'updateTrainingSession')
+      .mockResolvedValue(updated)
+
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/agenda']}>
+        <Routes>
+          <Route path="/agenda" element={<SchedulePage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const inspector = await screen.findByRole('complementary', {
+      name: /detalhes da sessão selecionada/i,
+    })
+    await user.click(within(inspector).getByRole('button', { name: /editar horário/i }))
+
+    expect(screen.getByRole('heading', { name: /editar sessão/i })).toBeInTheDocument()
+    expect(screen.getByLabelText(/^aluno$/i)).toBeDisabled()
+
+    await user.selectOptions(screen.getByLabelText(/instrutor \(opcional\)/i), 'user-2')
+    const startInput = screen.getByLabelText(/^início$/i)
+    await user.clear(startInput)
+    await user.type(startInput, '09:30')
+    const endInput = screen.getByLabelText(/^término$/i)
+    await user.clear(endInput)
+    await user.type(endInput, '10:30')
+    const notesInput = screen.getByLabelText(/observações/i)
+    await user.clear(notesInput)
+    await user.type(notesInput, 'Ajustado para manhã')
+
+    await user.click(screen.getByRole('button', { name: /salvar alterações/i }))
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith('session-1', {
+        instructorId: 'user-2',
+        sessionDate: buildTodayIso(),
+        startTime: '09:30',
+        endTime: '10:30',
+        notes: 'Ajustado para manhã',
+      })
+      expect(within(inspector).getByText(/09:30 – 10:30/)).toBeInTheDocument()
+      expect(within(inspector).getByText('Camila Souza')).toBeInTheDocument()
+      expect(within(inspector).getByText('Ajustado para manhã')).toBeInTheDocument()
+    })
+  })
+
+  it('exibe grade semanal por padrão no desktop com painel inspetor, alerta clínico e link de nota', async () => {
+    const todayIso = buildTodayIso()
+    vi.spyOn(scheduleService, 'listTrainingSessions').mockResolvedValue([
+      makeSession({
+        id: 'session-1',
+        studentFullName: 'Maria Silva',
+        instructorId: 'user-2',
+        instructorName: 'Camila Souza',
+      }),
+    ])
+
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/agenda']}>
+        <Routes>
+          <Route path="/agenda" element={<SchedulePage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const inspector = await screen.findByRole('complementary', {
+      name: /detalhes da sessão selecionada/i,
+    })
+    expect(screen.getByRole('button', { name: /^semana$/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(within(inspector).getByText('Maria Silva')).toBeInTheDocument()
+    expect(within(inspector).getByText('Camila Souza')).toBeInTheDocument()
+    expect(within(inspector).getByText('Hérnia de disco lombar')).toBeInTheDocument()
+    expect(
+      within(inspector).getByRole('link', { name: /registrar nota de treino/i }),
+    ).toHaveAttribute(
+      'href',
+      `/alunos/student-1?tab=training&newNote=1&sessionDate=${todayIso}`,
+    )
+    expect(screen.getByText('CS')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /^lista$/i }))
+    expect(
+      screen.queryByRole('complementary', { name: /detalhes da sessão selecionada/i }),
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^semana$/i }))
+    expect(
+      screen.getByRole('complementary', { name: /detalhes da sessão selecionada/i }),
+    ).toBeInTheDocument()
+  })
+
+  it('filtra sessões por ?instructorId= e permite mostrar todos', async () => {
+    vi.spyOn(scheduleService, 'listTrainingSessions').mockResolvedValue([
+      makeSession({
+        id: 'session-1',
+        studentFullName: 'Maria Silva',
+        instructorId: 'user-1',
+        instructorName: 'Personal MK',
+      }),
+      makeSession({
+        id: 'session-2',
+        studentFullName: 'João Mendes',
+        instructorId: 'user-2',
+        instructorName: 'Camila Souza',
+        startTime: '11:00:00',
+        endTime: '12:00:00',
+      }),
+    ])
+
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/agenda?instructorId=user-2']}>
+        <Routes>
+          <Route path="/agenda" element={<SchedulePage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const inspector = await screen.findByRole('complementary', {
+      name: /detalhes da sessão selecionada/i,
+    })
+    expect(within(inspector).getByText('João Mendes')).toBeInTheDocument()
+    expect(screen.queryByText('Maria Silva')).not.toBeInTheDocument()
+    expect(screen.getByText(/filtrando agenda/i)).toHaveTextContent('Camila Souza')
+
+    await user.click(screen.getByRole('button', { name: /mostrar todos/i }))
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Maria Silva').length).toBeGreaterThanOrEqual(1)
+      expect(screen.getAllByText('João Mendes').length).toBeGreaterThanOrEqual(1)
+    })
   })
 })
