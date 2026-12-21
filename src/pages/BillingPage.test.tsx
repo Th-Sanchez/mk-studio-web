@@ -137,7 +137,7 @@ describe('BillingPage', () => {
 
     await user.click(screen.getByRole('button', { name: /nova cobrança/i }))
     await user.selectOptions(screen.getByLabelText(/^aluno$/i), 'student-1')
-    await user.type(screen.getByLabelText(/descrição/i), 'Avaliação Física Avulsa')
+    await user.type(screen.getByLabelText(/^descrição$/i), 'Avaliação Física Avulsa')
     await user.type(screen.getByLabelText(/valor \(r\$\)/i), '150,00')
     await user.click(screen.getByRole('button', { name: /confirmar cobrança/i }))
 
@@ -195,5 +195,132 @@ describe('BillingPage', () => {
     )
 
     expect(await screen.findByText('Painel Inicial')).toBeInTheDocument()
+  })
+
+  it('abre formulário pré-selecionado com ?studentId=...&new=1 e mostra nome real no banner', async () => {
+    vi.spyOn(billingService, 'fetchMonthlyBilling').mockResolvedValue(makeSummary([makePayment()]))
+
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/financeiro?studentId=student-1&new=1']}>
+        <Routes>
+          <Route path="/financeiro" element={<BillingPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByRole('heading', { name: /registrar nova cobrança/i })).toBeInTheDocument()
+    expect(screen.getByLabelText(/^aluno$/i)).toHaveValue('student-1')
+    expect(screen.getByText(/filtrando cobranças de/i)).toHaveTextContent('Maria Silva')
+
+    await user.click(screen.getByRole('button', { name: /mostrar todos/i }))
+    expect(screen.queryByText(/filtrando cobranças de/i)).not.toBeInTheDocument()
+  })
+
+  it('filtra cobranças pela busca rápida e exibe links de WhatsApp e aba Financeiro', async () => {
+    const pending = makePayment()
+    const paid = makePayment({
+      id: 'pay-2',
+      studentId: 'student-2',
+      studentFullName: 'João Mendes',
+      studentPhone: '11999998888',
+      description: 'Personal Pacote 8x',
+      status: 'PAID',
+      overdue: false,
+      paymentMethod: 'PIX',
+    })
+    vi.spyOn(billingService, 'fetchMonthlyBilling').mockResolvedValue(makeSummary([pending, paid]))
+
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/financeiro']}>
+        <Routes>
+          <Route path="/financeiro" element={<BillingPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Maria Silva')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Maria Silva' })).toHaveAttribute(
+      'href',
+      '/alunos/student-1?tab=billing',
+    )
+    expect(
+      screen.getByRole('link', { name: /enviar lembrete via whatsapp para maria silva/i }),
+    ).toHaveAttribute('href', expect.stringContaining('wa.me/5511987654321'))
+    expect(
+      screen.getByRole('link', { name: /enviar recibo via whatsapp para joão mendes/i }),
+    ).toHaveAttribute('href', expect.stringContaining('wa.me/5511999998888'))
+
+    await user.type(
+      screen.getByRole('searchbox', { name: /buscar cobrança por aluno ou descrição/i }),
+      'Pacote 8x',
+    )
+
+    expect(screen.getByText('João Mendes')).toBeInTheDocument()
+    expect(screen.queryByText('Maria Silva')).not.toBeInTheDocument()
+  })
+
+  it('lista alunos ativos sem cobrança neste mês e pré-preenche formulário em 1 clique', async () => {
+    vi.spyOn(studentService, 'fetchStudents').mockResolvedValue({
+      content: [
+        {
+          id: 'student-1',
+          fullName: 'Maria Silva',
+          age: 31,
+          phone: '11987654321',
+          primaryGoal: 'MUSCLE_HYPERTROPHY',
+          primaryGoalOther: null,
+          weeklyAvailability: 'Manhãs',
+          intendedWeeklyFrequency: 4,
+          hasHealthAlerts: false,
+          healthAlertsCount: 0,
+          healthAlerts: [],
+          status: 'ACTIVE',
+          createdAt: '2026-12-01T10:00:00Z',
+        },
+        {
+          id: 'student-3',
+          fullName: 'Carlos Souza',
+          age: 40,
+          phone: '11977776666',
+          primaryGoal: 'WEIGHT_LOSS',
+          primaryGoalOther: null,
+          weeklyAvailability: 'Noites',
+          intendedWeeklyFrequency: 3,
+          hasHealthAlerts: false,
+          healthAlertsCount: 0,
+          healthAlerts: [],
+          status: 'ACTIVE',
+          createdAt: '2026-12-01T10:00:00Z',
+        },
+      ],
+      page: 0,
+      size: 100,
+      totalElements: 2,
+      totalPages: 1,
+    })
+    vi.spyOn(billingService, 'fetchMonthlyBilling').mockResolvedValue(makeSummary([makePayment()]))
+
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/financeiro']}>
+        <Routes>
+          <Route path="/financeiro" element={<BillingPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: /alunos ativos sem cobrança neste mês/i }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Carlos Souza')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /lançar cobrança para carlos souza/i }))
+
+    expect(screen.getByLabelText(/^aluno$/i)).toHaveValue('student-3')
+    expect((screen.getByLabelText(/^descrição$/i) as HTMLInputElement).value).toMatch(
+      /^Mensalidade /i,
+    )
   })
 })

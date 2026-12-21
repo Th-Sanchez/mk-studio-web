@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as authService from '../services/authService'
+import * as scheduleService from '../services/scheduleService'
+import type { TrainingSessionItem } from '../services/scheduleService'
 import * as userService from '../services/userService'
 import type { TeamUser } from '../services/userService'
 import { ProtectedRoute } from '../components/ProtectedRoute'
@@ -29,6 +31,27 @@ function makeUsers(): TeamUser[] {
   ]
 }
 
+function makeSession(overrides: Partial<TrainingSessionItem> = {}): TrainingSessionItem {
+  return {
+    id: 'session-1',
+    studentId: 'student-1',
+    studentFullName: 'Maria Silva',
+    studentPhone: '11987654321',
+    instructorId: 'user-inst-1',
+    instructorName: 'Camila Instrutora',
+    sessionDate: '2026-12-21',
+    startTime: '08:00:00',
+    endTime: '09:00:00',
+    status: 'SCHEDULED',
+    notes: null,
+    checkedInAt: null,
+    createdByName: 'Personal MK',
+    createdAt: '2026-12-14T10:00:00Z',
+    updatedAt: '2026-12-14T10:00:00Z',
+    ...overrides,
+  }
+}
+
 describe('TeamManagementPage', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
@@ -43,6 +66,11 @@ describe('TeamManagementPage', () => {
         role: 'ADMIN',
       }),
     )
+    vi.spyOn(scheduleService, 'listTrainingSessions').mockResolvedValue([
+      makeSession({ id: 's-1', instructorId: 'user-inst-1', status: 'SCHEDULED' }),
+      makeSession({ id: 's-2', instructorId: 'user-inst-1', status: 'COMPLETED' }),
+      makeSession({ id: 's-3', instructorId: 'user-inst-1', status: 'CANCELED' }),
+    ])
   })
 
   it('lista membros, cadastra novo instrutor e altera status de um usuario', async () => {
@@ -98,6 +126,25 @@ describe('TeamManagementPage', () => {
       expect(updateSpy).toHaveBeenCalledWith('user-inst-1', { active: false })
       expect(screen.getByText('Inativo')).toBeInTheDocument()
     })
+  })
+
+  it('cruza sessões da semana por instrutor e exibe link para agenda filtrada', async () => {
+    vi.spyOn(userService, 'listTeamUsers').mockResolvedValue(makeUsers())
+
+    render(
+      <MemoryRouter initialEntries={['/equipe']}>
+        <Routes>
+          <Route path="/equipe" element={<TeamManagementPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Camila Instrutora')).toBeInTheDocument()
+    expect(screen.getByText('2 sessões na semana')).toBeInTheDocument()
+    expect(screen.getByText('0 sessões na semana')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: /ver agenda de camila instrutora/i }),
+    ).toHaveAttribute('href', '/agenda?instructorId=user-inst-1')
   })
 
   it('redireciona instrutor que tenta acessar /equipe para /painel', async () => {

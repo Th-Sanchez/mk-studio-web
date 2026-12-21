@@ -1,18 +1,21 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowRight,
+  CalendarPlus,
   Copy,
   Loader2,
   MessageCircle,
   Search,
   Users,
+  Wallet,
 } from 'lucide-react'
 import { AppShell } from '../components/AppShell'
 import { StatusBadge } from '../components/StatusBadge'
 import { ApiError } from '../services/api'
 import { getStoredAdminUser, isInstructorUser } from '../services/authService'
+import { fetchMonthlyBilling, type MonthlyBillingSummary } from '../services/billingService'
 import { fetchStudents, fetchStudentsSummary } from '../services/studentService'
 import {
   PRIMARY_GOAL_LABELS,
@@ -23,14 +26,32 @@ import {
 } from '../types/anamnesis'
 import { buildWhatsAppUrl, formatDateBR, formatPhone } from '../utils/formatters'
 
+type StudentBillingStatus = 'OVERDUE' | 'PENDING' | 'PAID'
+
+const BILLING_PILL_CONFIG: Record<StudentBillingStatus, { label: string; dotClass: string }> = {
+  PAID: { label: 'Em dia', dotClass: 'bg-mk-emerald' },
+  PENDING: { label: 'Cobrança pendente', dotClass: 'bg-mk-gold' },
+  OVERDUE: { label: 'Mensalidade em atraso', dotClass: 'bg-mk-crimson' },
+}
+
+function getCurrentYearMonth(): string {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  return `${year}-${month}`
+}
+
 export function StudentsListPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
   const adminUser = getStoredAdminUser()
   const isInstructor = isInstructorUser(adminUser)
+  const currentMonth = useMemo(() => getCurrentYearMonth(), [])
 
   const [summary, setSummary] = useState<StudentSummaryCounts | null>(null)
   const [data, setData] = useState<PagedResponse<StudentListItem> | null>(null)
-  const [searchInput, setSearchInput] = useState('')
-  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [monthlyBilling, setMonthlyBilling] = useState<MonthlyBillingSummary | null>(null)
+  const [searchInput, setSearchInput] = useState(() => searchParams.get('search') || '')
+  const [debouncedSearch, setDebouncedSearch] = useState(() => searchParams.get('search') || '')
   const [statusFilter, setStatusFilter] = useState<StudentStatus | ''>('')
   const [onlyHealthAlerts, setOnlyHealthAlerts] = useState(false)
   const [page, setPage] = useState(0)
@@ -40,12 +61,13 @@ export function StudentsListPage() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    if (searchInput === debouncedSearch) return
     const timer = window.setTimeout(() => {
       setDebouncedSearch(searchInput)
       setPage(0)
     }, 300)
     return () => window.clearTimeout(timer)
-  }, [searchInput])
+  }, [searchInput, debouncedSearch])
 
   useEffect(() => {
     let cancelled = false
@@ -69,7 +91,6 @@ export function StudentsListPage() {
       .catch((err: unknown) => {
         if (cancelled) return
         if (err instanceof ApiError && err.status === 401) {
-          // Logout e redirecionamento são feitos pelo SessionWatcher
           return
         }
         setError(err instanceof Error ? err.message : 'Erro ao carregar lista de alunos.')
@@ -84,6 +105,59 @@ export function StudentsListPage() {
       cancelled = true
     }
   }, [debouncedSearch, statusFilter, onlyHealthAlerts, page, queryKey])
+
+  useEffect(() => {
+    if (isInstructor) return
+    let cancelled = false
+
+    fetchMonthlyBilling({ referenceMonth: currentMonth })
+      .then((res) => {
+        if (!cancelled) setMonthlyBilling(res)
+      })
+      .catch(() => {
+        // Indicador financeiro complementar; não bloqueia a listagem de alunos
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [isInstructor, currentMonth])
+
+  const billingStatusByStudentId = useMemo(() => {
+    const map = new Map<string, StudentBillingStatus>()
+    if (!monthlyBilling) return map
+
+    for (const payment of monthlyBilling.payments) {
+      if (payment.status === 'CANCELED') continue
+      const current = map.get(payment.studentId)
+      if (payment.overdue) {
+        map.set(payment.studentId, 'OVERDUE')
+      } else if (payment.status === 'PENDING') {
+        if (current !== 'OVERDUE') {
+          map.set(payment.studentId, 'PENDING')
+        }
+      } else if (payment.status === 'PAID' && !current) {
+        map.set(payment.studentId, 'PAID')
+      }
+    }
+
+    return map
+  }, [monthlyBilling])
+
+  const hasActiveFilters = Boolean(debouncedSearch || statusFilter || onlyHealthAlerts)
+
+  function handleClearFilters() {
+    setSearchInput('')
+    setDebouncedSearch('')
+    setStatusFilter('')
+    setOnlyHealthAlerts(false)
+    setPage(0)
+    if (searchParams.has('search')) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('search')
+      setSearchParams(next, { replace: true })
+    }
+  }
 
   async function handleCopyRegistrationLink() {
     const url = `${window.location.origin}/cadastro`
@@ -105,10 +179,12 @@ export function StudentsListPage() {
       }
       maxWidthClass="max-w-5xl"
     >
-      <div>
-
-        {/* Filter chips */}
-        <div role="group" aria-label="Filtrar alunos por status" className="flex flex-wrap gap-2">
+      <div className="space-y-4">
+        <div
+          role="group"
+          aria-label="Filtrar alunos por status"
+          className="flex flex-wrap gap-2"
+        >
           {(
             [
               { value: '', label: 'Todos', count: summary?.total },
@@ -128,19 +204,19 @@ export function StudentsListPage() {
                   setOnlyHealthAlerts(false)
                   setPage(0)
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-[4px] border px-3 py-2 text-xs font-semibold transition ${
+                className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                   active
-                    ? 'border-black bg-black text-white dark:border-mk-gold dark:bg-mk-gold dark:text-black'
-                    : 'border-mk-hairline bg-white text-black hover:border-black dark:border-white/15 dark:bg-mk-charcoal dark:text-mk-ivory dark:hover:border-mk-gold'
+                    ? 'border-mk-ink bg-mk-ink text-white dark:border-mk-ivory dark:bg-mk-ivory dark:text-mk-ink'
+                    : 'border-mk-rule bg-white text-mk-ink hover:border-mk-ink/40 dark:border-mk-dark-rule dark:bg-mk-dark-surface dark:text-mk-ivory dark:hover:border-mk-gold/50'
                 }`}
               >
                 <span>{tab.label}</span>
                 {tab.count !== undefined && (
                   <span
-                    className={`rounded-[3px] px-1.5 py-0.5 text-[10px] font-bold ${
+                    className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] ${
                       active
-                        ? 'bg-white/20 text-white dark:bg-black/20 dark:text-black'
-                        : 'bg-mk-alabaster text-mk-stone dark:bg-white/10 dark:text-mk-stone-dark'
+                        ? 'bg-white/15 text-white dark:bg-mk-ink/15 dark:text-mk-ink'
+                        : 'bg-mk-surface text-mk-muted dark:bg-mk-dark-elevated dark:text-mk-dark-muted'
                     }`}
                   >
                     {tab.count}
@@ -157,20 +233,20 @@ export function StudentsListPage() {
               setOnlyHealthAlerts((prev) => !prev)
               setPage(0)
             }}
-            className={`inline-flex items-center gap-1.5 rounded-[4px] border px-3 py-2 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
               onlyHealthAlerts
-                ? 'border-amber-600 bg-amber-600 text-white'
-                : 'border-amber-300 bg-[#FFFBEB] text-amber-900 hover:border-amber-500 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200'
+                ? 'border-mk-amber bg-mk-amber text-white'
+                : 'border-mk-amber/30 bg-mk-amber/10 text-mk-amber hover:border-mk-amber/60'
             }`}
           >
-            <AlertTriangle className="h-3.5 w-3.5" />
+            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Alertas de saúde</span>
             {summary && (
               <span
-                className={`rounded-[3px] px-1.5 py-0.5 text-[10px] font-bold ${
+                className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] ${
                   onlyHealthAlerts
                     ? 'bg-white/20 text-white'
-                    : 'bg-amber-200/80 text-amber-950 dark:bg-amber-900/60 dark:text-amber-200'
+                    : 'bg-mk-amber/15 text-mk-amber'
                 }`}
               >
                 {summary.withHealthAlertsCount}
@@ -179,11 +255,10 @@ export function StudentsListPage() {
           </button>
         </div>
 
-        {/* Search */}
-        <div className="relative mt-4">
+        <div className="relative">
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-mk-stone dark:text-mk-stone-dark"
+            className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-mk-muted dark:text-mk-dark-muted"
           />
           <input
             id="students-search"
@@ -192,87 +267,105 @@ export function StudentsListPage() {
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Buscar aluno por nome ou WhatsApp..."
-            className="w-full rounded-[4px] border border-mk-hairline bg-white py-2.5 pl-10 pr-4 text-sm text-black placeholder:text-mk-stone/60 focus:border-black focus:outline-none dark:border-white/15 dark:bg-mk-charcoal dark:text-mk-ivory dark:placeholder:text-mk-stone-dark/60 dark:focus:border-mk-gold"
+            className="w-full rounded-xl border border-mk-rule bg-white py-2.5 pl-10 pr-4 text-sm text-mk-ink placeholder:text-mk-muted/70 focus:border-mk-ink focus:outline-none dark:border-mk-dark-rule dark:bg-mk-dark-surface dark:text-mk-ivory dark:placeholder:text-mk-dark-muted/70 dark:focus:border-mk-gold"
           />
         </div>
 
-        {/* List content */}
-        <div className="mt-5">
+        <div>
           {error && (
             <div
               role="alert"
-              className="rounded-[4px] border border-rose-300 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200"
+              className="mb-4 rounded-xl border border-mk-crimson/30 bg-mk-crimson/5 p-4 text-sm text-mk-crimson dark:border-mk-crimson/40 dark:bg-mk-crimson/10"
             >
               {error}
             </div>
           )}
 
           {loading ? (
-            <div className="flex flex-col items-center justify-center py-16 text-mk-stone dark:text-mk-stone-dark">
-              <Loader2 className="h-6 w-6 animate-spin text-mk-gold" />
-              <p className="mt-2 text-sm">Carregando alunos...</p>
+            <div className="flex flex-col items-center justify-center rounded-xl border border-mk-rule bg-white py-16 text-mk-muted dark:border-mk-dark-rule dark:bg-mk-dark-surface dark:text-mk-dark-muted">
+              <Loader2 className="h-5 w-5 animate-spin text-mk-gold" aria-hidden="true" />
+              <p className="mt-2 text-xs">Carregando alunos...</p>
             </div>
           ) : data && data.content.length > 0 ? (
-            <div className="space-y-3.5">
+            <div className="space-y-3">
               {data.content.map((student) => {
                 const alerts = student.healthAlerts || []
                 const visibleAlerts = alerts.slice(0, 3)
                 const remainingAlerts = alerts.length - visibleAlerts.length
+                const billingStatus = !isInstructor
+                  ? billingStatusByStudentId.get(student.id)
+                  : undefined
+                const billingPill = billingStatus ? BILLING_PILL_CONFIG[billingStatus] : null
 
                 return (
                   <article
                     key={student.id}
-                    className="rounded-[4px] border border-mk-hairline bg-white p-4 shadow-2xs transition hover:border-black/40 sm:p-5 dark:border-white/12 dark:bg-mk-charcoal dark:hover:border-mk-gold/50"
+                    className="rounded-xl border border-mk-rule bg-white p-5 transition hover:border-mk-ink/30 dark:border-mk-dark-rule dark:bg-mk-dark-surface dark:hover:border-mk-gold/40"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <div className="flex flex-wrap items-center gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
                           <Link
                             to={`/alunos/${student.id}`}
-                            className="font-serif text-xl font-semibold text-black hover:text-mk-gold-text dark:text-mk-ivory dark:hover:text-mk-gold"
+                            className="font-display text-lg font-medium text-mk-ink transition hover:text-mk-gold-text dark:text-mk-ivory dark:hover:text-mk-gold"
                           >
                             {student.fullName}
                           </Link>
                           <StatusBadge status={student.status} />
+                          {billingPill && (
+                            <Link
+                              to={`/alunos/${student.id}?tab=billing`}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-mk-rule bg-mk-surface/50 px-2.5 py-0.5 text-xs font-medium text-mk-ink transition hover:border-mk-ink/40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 shrink-0 rounded-full ${billingPill.dotClass}`}
+                                aria-hidden="true"
+                              />
+                              <span>{billingPill.label}</span>
+                            </Link>
+                          )}
                         </div>
 
-                        <p className="mt-1 text-xs text-mk-stone dark:text-mk-stone-dark">
-                          {student.age} anos • {formatPhone(student.phone)} • Cadastro em{' '}
-                          {formatDateBR(student.createdAt)}
+                        <p className="mt-1 text-xs text-mk-muted dark:text-mk-dark-muted">
+                          <span className="font-mono">{student.age}</span> anos ·{' '}
+                          <span className="font-mono">{formatPhone(student.phone)}</span> · Cadastro
+                          em <span className="font-mono">{formatDateBR(student.createdAt)}</span>
                         </p>
                       </div>
                     </div>
 
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      {student.primaryGoal && (
-                        <span className="rounded-[3px] bg-mk-alabaster px-2.5 py-1 text-xs font-medium text-black dark:bg-white/8 dark:text-mk-ivory">
-                          {student.primaryGoal === 'OTHER' && student.primaryGoalOther
-                            ? student.primaryGoalOther
-                            : PRIMARY_GOAL_LABELS[student.primaryGoal]}
-                        </span>
-                      )}
-                      {student.intendedWeeklyFrequency && (
-                        <span className="rounded-[3px] bg-mk-alabaster px-2.5 py-1 text-xs font-medium text-black dark:bg-white/8 dark:text-mk-ivory">
-                          {student.intendedWeeklyFrequency}x/semana
-                        </span>
-                      )}
-                    </div>
+                    {(student.primaryGoal || student.intendedWeeklyFrequency) && (
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        {student.primaryGoal && (
+                          <span className="rounded-lg border border-mk-rule bg-mk-surface/60 px-2.5 py-1 text-xs text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory">
+                            {student.primaryGoal === 'OTHER' && student.primaryGoalOther
+                              ? student.primaryGoalOther
+                              : PRIMARY_GOAL_LABELS[student.primaryGoal]}
+                          </span>
+                        )}
+                        {student.intendedWeeklyFrequency && (
+                          <span className="rounded-lg border border-mk-rule bg-mk-surface/60 px-2.5 py-1 font-mono text-xs text-mk-muted dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted">
+                            {student.intendedWeeklyFrequency}x/semana
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     {student.hasHealthAlerts && (
-                      <div className="mt-3.5 rounded-[3px] border border-amber-300/80 border-l-2 border-l-mk-gold bg-[#FFFBEB] p-3 dark:border-amber-700/50 dark:border-l-mk-gold dark:bg-amber-950/30">
-                        <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-amber-900 dark:text-amber-300">
-                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                          Alertas de Saúde ({student.healthAlertsCount})
+                      <div className="mt-3.5 rounded-lg border border-mk-amber/30 bg-mk-amber/10 p-3">
+                        <p className="flex items-center gap-1.5 text-xs font-medium text-mk-amber">
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>Alertas de Saúde ({student.healthAlertsCount})</span>
                         </p>
                         {visibleAlerts.length > 0 && (
-                          <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-xs text-amber-950 dark:text-amber-100/90">
+                          <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-xs text-mk-ink/85 dark:text-mk-ivory/85">
                             {visibleAlerts.map((alert, idx) => (
                               <li key={idx}>{alert}</li>
                             ))}
                           </ul>
                         )}
                         {remainingAlerts > 0 && (
-                          <p className="mt-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                          <p className="mt-1 text-[11px] font-medium text-mk-amber">
                             + {remainingAlerts}{' '}
                             {remainingAlerts === 1 ? 'alerta na ficha' : 'alertas na ficha'}
                           </p>
@@ -280,26 +373,55 @@ export function StudentsListPage() {
                       </div>
                     )}
 
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-mk-hairline pt-3.5 dark:border-white/10">
-                      <a
-                        href={buildWhatsAppUrl(
-                          student.phone,
-                          `Olá ${student.fullName.split(' ')[0]}, tudo bem? Aqui é do MK STUDIO!`,
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-mk-rule pt-3.5 dark:border-mk-dark-rule">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <a
+                          href={buildWhatsAppUrl(
+                            student.phone,
+                            `Olá ${student.fullName.split(' ')[0]}, tudo bem? Aqui é do MK STUDIO!`,
+                          )}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-emerald transition hover:border-mk-emerald/50 dark:border-mk-dark-rule dark:bg-mk-dark-elevated"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>WhatsApp</span>
+                        </a>
+
+                        {isInstructor ? (
+                          <Link
+                            to={`/agenda?studentId=${student.id}`}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-ink transition hover:border-mk-ink/40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+                          >
+                            <CalendarPlus className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                            <span>Agenda</span>
+                          </Link>
+                        ) : (
+                          <>
+                            <Link
+                              to={`/agenda?studentId=${student.id}&new=1`}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-ink transition hover:border-mk-ink/40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+                            >
+                              <CalendarPlus className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                              <span>Agendar</span>
+                            </Link>
+                            <Link
+                              to={`/alunos/${student.id}?tab=billing`}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-ink transition hover:border-mk-ink/40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+                            >
+                              <Wallet className="h-3.5 w-3.5 text-mk-muted dark:text-mk-dark-muted" aria-hidden="true" />
+                              <span>Financeiro</span>
+                            </Link>
+                          </>
                         )}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-[4px] border border-emerald-600/40 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-600 hover:text-white dark:border-emerald-600/50 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white"
-                      >
-                        <MessageCircle className="h-3.5 w-3.5" />
-                        WhatsApp
-                      </a>
+                      </div>
 
                       <Link
                         to={`/alunos/${student.id}`}
-                        className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.14em] text-black hover:text-mk-gold-text dark:text-mk-gold dark:hover:text-mk-ivory"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-mk-ink transition hover:text-mk-gold-text dark:text-mk-ivory dark:hover:text-mk-gold"
                       >
-                        Ver ficha completa
-                        <ArrowRight className="h-3.5 w-3.5" />
+                        <span>Ver ficha</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                       </Link>
                     </div>
                   </article>
@@ -307,23 +429,23 @@ export function StudentsListPage() {
               })}
 
               {data.totalPages > 1 && (
-                <div className="flex items-center justify-between pt-4">
+                <div className="flex items-center justify-between pt-3">
                   <button
                     type="button"
                     disabled={page === 0}
                     onClick={() => setPage((p) => Math.max(0, p - 1))}
-                    className="rounded-[4px] border border-mk-hairline bg-white px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-black disabled:opacity-40 dark:border-white/15 dark:bg-mk-charcoal dark:text-mk-ivory"
+                    className="inline-flex h-8 items-center rounded-lg border border-mk-rule bg-white px-3 text-xs font-medium text-mk-ink disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-surface dark:text-mk-ivory"
                   >
                     Anterior
                   </button>
-                  <span className="text-xs text-mk-stone dark:text-mk-stone-dark">
+                  <span className="font-mono text-xs text-mk-muted dark:text-mk-dark-muted">
                     Página {data.page + 1} de {data.totalPages}
                   </span>
                   <button
                     type="button"
                     disabled={page + 1 >= data.totalPages}
                     onClick={() => setPage((p) => p + 1)}
-                    className="rounded-[4px] border border-mk-hairline bg-white px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-black disabled:opacity-40 dark:border-white/15 dark:bg-mk-charcoal dark:text-mk-ivory"
+                    className="inline-flex h-8 items-center rounded-lg border border-mk-rule bg-white px-3 text-xs font-medium text-mk-ink disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-surface dark:text-mk-ivory"
                   >
                     Próxima
                   </button>
@@ -331,28 +453,40 @@ export function StudentsListPage() {
               )}
             </div>
           ) : (
-            <div className="rounded-[4px] border border-dashed border-mk-hairline bg-white p-10 text-center dark:border-white/15 dark:bg-mk-charcoal">
-              <Users className="mx-auto h-7 w-7 text-mk-stone dark:text-mk-stone-dark" />
-              <h3 className="mt-3 font-serif text-lg font-semibold text-black dark:text-mk-ivory">
+            <div className="rounded-xl border border-dashed border-mk-rule bg-white p-10 text-center dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+              <Users className="mx-auto h-6 w-6 text-mk-muted dark:text-mk-dark-muted" aria-hidden="true" />
+              <h3 className="mt-3 font-display text-base font-medium text-mk-ink dark:text-mk-ivory">
                 Nenhum aluno encontrado
               </h3>
-              <p className="mt-1 text-xs text-mk-stone dark:text-mk-stone-dark">
-                Envie o link de auto-cadastro pelo WhatsApp para começar a receber as fichas dos
-                alunos aqui.
+              <p className="mt-1 text-xs text-mk-muted dark:text-mk-dark-muted">
+                {hasActiveFilters
+                  ? 'Nenhum resultado corresponde aos filtros atuais.'
+                  : 'Envie o link de auto-cadastro pelo WhatsApp para começar a receber as fichas dos alunos aqui.'}
               </p>
-              <button
-                type="button"
-                onClick={handleCopyRegistrationLink}
-                className="mt-5 inline-flex items-center gap-1.5 rounded-[4px] bg-mk-gold px-4 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-black hover:bg-mk-gold-hover"
-              >
-                <Copy className="h-3.5 w-3.5" />
-                Copiar link de cadastro
-              </button>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={handleClearFilters}
+                    className="inline-flex h-9 items-center rounded-lg border border-mk-rule bg-white px-3.5 text-xs font-medium text-mk-ink transition hover:border-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+                  >
+                    Limpar filtros
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleCopyRegistrationLink}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-mk-ink px-4 text-xs font-medium text-white transition hover:bg-mk-ink/90 dark:bg-mk-ivory dark:text-mk-ink dark:hover:bg-white"
+                >
+                  <Copy className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                  <span>Copiar link de cadastro</span>
+                </button>
+              </div>
             </div>
           )}
         </div>
 
-        <p className="mt-10 text-center font-mono text-[11px] tracking-[0.06em] text-mk-muted dark:text-mk-dark-muted">
+        <p className="pt-6 text-center font-mono text-[11px] tracking-[0.06em] text-mk-muted dark:text-mk-dark-muted">
           MK STUDIO · Piracaia — SP
         </p>
       </div>

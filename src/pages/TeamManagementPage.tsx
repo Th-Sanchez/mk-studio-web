@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { ShieldCheck, UserPlus, Users } from 'lucide-react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ArrowUpRight, ShieldCheck, UserPlus, Users } from 'lucide-react'
 import { AppShell } from '../components/AppShell'
 import { ApiError } from '../services/api'
 import {
@@ -9,6 +9,7 @@ import {
   getStoredAdminUser,
   type UserRole,
 } from '../services/authService'
+import { listTrainingSessions, type TrainingSessionItem } from '../services/scheduleService'
 import {
   createTeamUser,
   listTeamUsers,
@@ -16,12 +17,41 @@ import {
   type TeamUser,
 } from '../services/userService'
 
+const INPUT_CLASS =
+  'w-full rounded-lg border border-mk-input bg-white px-3 py-2 text-sm text-mk-ink focus:border-mk-ink focus:outline-none dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:focus:border-mk-gold'
+
+const LABEL_CLASS =
+  'mb-1 block text-xs font-medium text-mk-muted dark:text-mk-dark-muted'
+
+function toIsoDate(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function getCurrentWeekBounds(): { from: string; to: string } {
+  const now = new Date()
+  const dayOfWeek = now.getDay()
+  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday)
+  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6)
+  return {
+    from: toIsoDate(monday),
+    to: toIsoDate(sunday),
+  }
+}
+
 export function TeamManagementPage() {
   const navigate = useNavigate()
   const currentUser = getStoredAdminUser()
+  const weekBounds = useMemo(() => getCurrentWeekBounds(), [])
 
   const [users, setUsers] = useState<TeamUser[]>([])
-  const [loading, setLoading] = useState(true)
+  const [sessions, setSessions] = useState<TrainingSessionItem[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const loading = !loaded
+
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)
 
@@ -35,14 +65,18 @@ export function TeamManagementPage() {
   useEffect(() => {
     let active = true
 
-    async function loadUsers() {
-      setLoading(true)
-      setErrorMessage(null)
+    async function loadTeamData() {
       try {
-        const list = await listTeamUsers()
-        if (active) {
-          setUsers(list)
-        }
+        const [usersList, weekSessions] = await Promise.all([
+          listTeamUsers(),
+          listTrainingSessions({ from: weekBounds.from, to: weekBounds.to }).catch(
+            () => [] as TrainingSessionItem[],
+          ),
+        ])
+        if (!active) return
+        setUsers(usersList)
+        setSessions(weekSessions)
+        setErrorMessage(null)
       } catch (err) {
         if (!active) return
         if (err instanceof ApiError && err.status === 401) {
@@ -56,15 +90,35 @@ export function TeamManagementPage() {
             : 'Não foi possível carregar os usuários da equipe.',
         )
       } finally {
-        if (active) setLoading(false)
+        if (active) setLoaded(true)
       }
     }
 
-    loadUsers()
+    void loadTeamData()
     return () => {
       active = false
     }
-  }, [navigate])
+  }, [weekBounds.from, weekBounds.to, navigate])
+
+  const sessionCountByInstructorId = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const session of sessions) {
+      if (session.status === 'CANCELED' || !session.instructorId) continue
+      map.set(session.instructorId, (map.get(session.instructorId) ?? 0) + 1)
+    }
+    return map
+  }, [sessions])
+
+  const teamStats = useMemo(() => {
+    let activeMembers = 0
+    let instructorsCount = 0
+    for (const member of users) {
+      if (member.active) activeMembers++
+      if (member.role === 'INSTRUCTOR' && member.active) instructorsCount++
+    }
+    const weeklySessionsCount = sessions.filter((s) => s.status !== 'CANCELED').length
+    return { activeMembers, instructorsCount, weeklySessionsCount }
+  }, [users, sessions])
 
   async function handleCreateUser(e: FormEvent) {
     e.preventDefault()
@@ -149,12 +203,11 @@ export function TeamManagementPage() {
       title="Gestão da equipe"
       subtitle="Instrutores visualizam fichas dos alunos e registram notas técnicas, sem editar dados cadastrais, excluir registros ou exportar dados."
     >
-      <div className="space-y-6">
-
+      <div className="space-y-4">
         {errorMessage && (
           <div
             role="alert"
-            className="rounded-[4px] border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-500/40 dark:bg-red-950/40 dark:text-red-200"
+            className="rounded-xl border border-mk-crimson/30 bg-mk-crimson/5 px-4 py-3 text-sm text-mk-crimson dark:border-mk-crimson/40 dark:bg-mk-crimson/10"
           >
             {errorMessage}
           </div>
@@ -163,26 +216,53 @@ export function TeamManagementPage() {
         {feedbackMessage && (
           <div
             role="status"
-            className="rounded-[4px] border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-950/40 dark:text-emerald-200"
+            className="rounded-xl border border-mk-emerald/30 bg-mk-emerald/5 px-4 py-3 text-sm text-mk-emerald dark:border-mk-emerald/40 dark:bg-mk-emerald/10"
           >
             {feedbackMessage}
           </div>
         )}
 
-        <section className="rounded-[6px] border border-mk-hairline bg-white p-5 dark:border-white/10 dark:bg-mk-dark-surface">
-          <div className="mb-4 flex items-center gap-2">
-            <UserPlus className="h-4 w-4 text-mk-gold-text dark:text-mk-gold" />
-            <h3 className="text-sm font-bold uppercase tracking-[0.14em] text-black dark:text-mk-ivory">
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-mk-rule bg-white p-4 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+            <div className="flex items-center gap-2 text-xs text-mk-muted dark:text-mk-dark-muted">
+              <span className="h-1.5 w-1.5 rounded-full bg-mk-emerald" aria-hidden="true" />
+              <span>Membros ativos</span>
+            </div>
+            <p className="mt-2 font-mono text-2xl font-medium text-mk-ink dark:text-mk-ivory">
+              {teamStats.activeMembers}
+            </p>
+          </div>
+          <div className="rounded-xl border border-mk-rule bg-white p-4 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+            <div className="flex items-center gap-2 text-xs text-mk-muted dark:text-mk-dark-muted">
+              <span className="h-1.5 w-1.5 rounded-full bg-mk-gold" aria-hidden="true" />
+              <span>Instrutores</span>
+            </div>
+            <p className="mt-2 font-mono text-2xl font-medium text-mk-ink dark:text-mk-ivory">
+              {teamStats.instructorsCount}
+            </p>
+          </div>
+          <div className="rounded-xl border border-mk-rule bg-white p-4 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+            <div className="flex items-center gap-2 text-xs text-mk-muted dark:text-mk-dark-muted">
+              <span className="h-1.5 w-1.5 rounded-full bg-mk-ink/30 dark:bg-mk-ivory/40" aria-hidden="true" />
+              <span>Sessões na semana</span>
+            </div>
+            <p className="mt-2 font-mono text-2xl font-medium text-mk-ink dark:text-mk-ivory">
+              {teamStats.weeklySessionsCount}
+            </p>
+          </div>
+        </section>
+
+        <section className="rounded-xl border border-mk-rule bg-white p-5 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+          <div className="mb-4 flex items-center gap-2 border-b border-mk-rule pb-3 dark:border-mk-dark-rule">
+            <UserPlus className="h-4 w-4 text-mk-gold" aria-hidden="true" />
+            <h3 className="font-display text-base font-medium text-mk-ink dark:text-mk-ivory">
               Novo membro da equipe
             </h3>
           </div>
 
           <form onSubmit={handleCreateUser} className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="team-user-name"
-                className="block text-[11px] font-bold uppercase tracking-[0.12em] text-mk-stone dark:text-mk-stone-dark"
-              >
+            <div>
+              <label htmlFor="team-user-name" className={LABEL_CLASS}>
                 Nome completo
               </label>
               <input
@@ -193,15 +273,12 @@ export function TeamManagementPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Ex.: Camila Souza"
-                className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-mk-gold focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory"
+                className={INPUT_CLASS}
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="team-user-email"
-                className="block text-[11px] font-bold uppercase tracking-[0.12em] text-mk-stone dark:text-mk-stone-dark"
-              >
+            <div>
+              <label htmlFor="team-user-email" className={LABEL_CLASS}>
                 E-mail
               </label>
               <input
@@ -212,33 +289,27 @@ export function TeamManagementPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="instrutor@mkstudio.local"
-                className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-mk-gold focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory"
+                className={INPUT_CLASS}
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="team-user-role"
-                className="block text-[11px] font-bold uppercase tracking-[0.12em] text-mk-stone dark:text-mk-stone-dark"
-              >
+            <div>
+              <label htmlFor="team-user-role" className={LABEL_CLASS}>
                 Papel
               </label>
               <select
                 id="team-user-role"
                 value={role}
                 onChange={(e) => setRole(e.target.value as UserRole)}
-                className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-mk-gold focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory"
+                className={INPUT_CLASS}
               >
                 <option value="INSTRUCTOR">Instrutor</option>
                 <option value="ADMIN">Administrador</option>
               </select>
             </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="team-user-password"
-                className="block text-[11px] font-bold uppercase tracking-[0.12em] text-mk-stone dark:text-mk-stone-dark"
-              >
+            <div>
+              <label htmlFor="team-user-password" className={LABEL_CLASS}>
                 Senha temporária
               </label>
               <input
@@ -250,77 +321,93 @@ export function TeamManagementPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Mínimo 8 caracteres (letras e números)"
-                className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-mk-gold focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory"
+                className={INPUT_CLASS}
               />
             </div>
 
-            <div className="sm:col-span-2 flex justify-end">
+            <div className="flex justify-end sm:col-span-2">
               <button
                 type="submit"
                 disabled={creating}
-                className="inline-flex h-10 items-center gap-2 rounded-[4px] bg-mk-gold px-4 text-xs font-bold uppercase tracking-[0.14em] text-black transition hover:bg-mk-gold-hover disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-mk-ink px-4 text-xs font-medium text-white transition hover:bg-mk-ink/90 disabled:opacity-50 dark:bg-mk-ivory dark:text-mk-ink dark:hover:bg-white"
               >
-                <UserPlus className="h-3.5 w-3.5" />
-                {creating ? 'Adicionando...' : 'Adicionar membro'}
+                <UserPlus className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                <span>{creating ? 'Adicionando...' : 'Adicionar membro'}</span>
               </button>
             </div>
           </form>
         </section>
 
-        <section className="rounded-[6px] border border-mk-hairline bg-white p-5 dark:border-white/10 dark:bg-mk-dark-surface">
-          <div className="mb-4 flex items-center gap-2">
-            <Users className="h-4 w-4 text-mk-gold-text dark:text-mk-gold" />
-            <h3 className="text-sm font-bold uppercase tracking-[0.14em] text-black dark:text-mk-ivory">
+        <section className="rounded-xl border border-mk-rule bg-white p-5 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+          <div className="mb-4 flex items-center gap-2 border-b border-mk-rule pb-3 dark:border-mk-dark-rule">
+            <Users className="h-4 w-4 text-mk-gold" aria-hidden="true" />
+            <h3 className="font-display text-base font-medium text-mk-ink dark:text-mk-ivory">
               Usuários cadastrados
             </h3>
           </div>
 
           {loading ? (
-            <p className="text-sm text-mk-stone dark:text-mk-stone-dark">
+            <p className="text-sm text-mk-muted dark:text-mk-dark-muted">
               Carregando equipe...
             </p>
           ) : users.length === 0 ? (
-            <p className="text-sm text-mk-stone dark:text-mk-stone-dark">
+            <p className="text-sm text-mk-muted dark:text-mk-dark-muted">
               Nenhum usuário encontrado.
             </p>
           ) : (
-            <div className="divide-y divide-mk-hairline dark:divide-white/10">
+            <div className="divide-y divide-mk-rule dark:divide-mk-dark-rule">
               {users.map((member) => {
                 const isSelf = currentUser?.id === member.id
                 const isBusy = updatingId === member.id
+                const weeklyCount = sessionCountByInstructorId.get(member.id) ?? 0
+                const sessionLabel =
+                  weeklyCount === 1
+                    ? '1 sessão na semana'
+                    : `${weeklyCount} sessões na semana`
 
                 return (
                   <div
                     key={member.id}
-                    className="flex flex-col justify-between gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
+                    className="flex flex-col justify-between gap-3 py-4 first:pt-0 last:pb-0 lg:flex-row lg:items-center"
                   >
-                    <div>
+                    <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium text-black dark:text-mk-ivory">
+                        <span className="font-display text-sm font-medium text-mk-ink dark:text-mk-ivory">
                           {member.name}
                         </span>
                         {isSelf && (
-                          <span className="inline-flex items-center gap-1 rounded-[3px] border border-mk-gold/40 bg-mk-gold/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-mk-gold-text dark:text-mk-gold">
-                            <ShieldCheck className="h-3 w-3" />
-                            Você
+                          <span className="inline-flex items-center gap-1 rounded-full border border-mk-gold/40 bg-mk-gold/10 px-2 py-0.5 text-[10px] font-medium text-mk-gold-text dark:text-mk-gold">
+                            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                            <span>Você</span>
                           </span>
                         )}
-                        <span
-                          className={`rounded-[3px] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em] ${
-                            member.active
-                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                              : 'bg-zinc-200 text-zinc-700 dark:bg-white/10 dark:text-mk-stone-dark'
-                          }`}
-                        >
-                          {member.active ? 'Ativo' : 'Inativo'}
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-mk-rule bg-mk-surface/50 px-2 py-0.5 text-[11px] font-medium text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory">
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              member.active ? 'bg-mk-emerald' : 'bg-mk-muted/60'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span>{member.active ? 'Ativo' : 'Inativo'}</span>
                         </span>
                       </div>
-                      <p className="text-xs text-mk-stone dark:text-mk-stone-dark">
-                        {member.email}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-mk-muted dark:text-mk-dark-muted">
+                        <span>{member.email}</span>
+                        <span>·</span>
+                        <span className="font-mono">{sessionLabel}</span>
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        to={`/agenda?instructorId=${member.id}`}
+                        aria-label={`Ver agenda de ${member.name}`}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-ink transition hover:border-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
+                      >
+                        <span>Ver na agenda</span>
+                        <ArrowUpRight className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                      </Link>
+
                       <select
                         aria-label={`Papel de ${member.name}`}
                         value={member.role}
@@ -328,7 +415,7 @@ export function TeamManagementPage() {
                         onChange={(e) =>
                           handleUpdateRole(member, e.target.value as UserRole)
                         }
-                        className="h-9 rounded-[4px] border border-mk-hairline bg-white px-2.5 text-xs font-semibold text-black disabled:opacity-50 dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory"
+                        className="h-8 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-ink disabled:opacity-50 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
                       >
                         <option value="ADMIN">Administrador</option>
                         <option value="INSTRUCTOR">Instrutor</option>
@@ -338,7 +425,7 @@ export function TeamManagementPage() {
                         type="button"
                         disabled={isSelf || isBusy}
                         onClick={() => handleToggleActive(member)}
-                        className="inline-flex h-9 items-center rounded-[4px] border border-mk-hairline bg-white px-3 text-[11px] font-bold uppercase tracking-[0.12em] text-black hover:border-black disabled:opacity-50 dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
+                        className="inline-flex h-8 items-center rounded-lg border border-mk-rule bg-white px-3 text-xs font-medium text-mk-ink transition hover:border-mk-ink disabled:opacity-50 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
                       >
                         {member.active ? 'Desativar' : 'Reativar'}
                       </button>

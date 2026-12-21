@@ -6,9 +6,12 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDollarSign,
+  MessageCircle,
   Plus,
   RotateCcw,
+  Search,
   Trash2,
+  UserPlus,
   X,
 } from 'lucide-react'
 import { AppShell } from '../components/AppShell'
@@ -32,7 +35,13 @@ import {
 } from '../services/billingService'
 import { fetchStudents } from '../services/studentService'
 import type { StudentListItem } from '../types/anamnesis'
-import { formatDateBR } from '../utils/formatters'
+import { buildWhatsAppUrl, formatDateBR } from '../utils/formatters'
+
+const INPUT_CLASS =
+  'w-full rounded-lg border border-mk-input bg-white px-3 py-2 text-sm text-mk-ink focus:border-mk-ink focus:outline-none dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:focus:border-mk-gold'
+
+const LABEL_CLASS =
+  'mb-1 block text-xs font-medium text-mk-muted dark:text-mk-dark-muted'
 
 function getYearMonthWithOffset(offsetMonths: number): string {
   const now = new Date()
@@ -56,6 +65,13 @@ function getDefaultDueDate(referenceMonth: string): string {
   return `${referenceMonth}-10`
 }
 
+function getPaymentDotClass(payment: PaymentItem): string {
+  if (payment.status === 'PAID') return 'bg-mk-emerald'
+  if (payment.overdue) return 'bg-mk-crimson'
+  if (payment.status === 'CANCELED') return 'bg-mk-muted/60'
+  return 'bg-mk-gold'
+}
+
 export function BillingPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -65,15 +81,19 @@ export function BillingPage() {
   const referenceMonth = useMemo(() => getYearMonthWithOffset(monthOffset), [monthOffset])
 
   const [statusFilter, setStatusFilter] = useState<PaymentFilterStatus>('ALL')
+  const [searchQuery, setSearchQuery] = useState('')
   const [summary, setSummary] = useState<MonthlyBillingSummary | null>(null)
   const [students, setStudents] = useState<StudentListItem[]>([])
-  const [loading, setLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
+  const requestKey = `${referenceMonth}:${studentFilterId}:${statusFilter}:${reloadKey}`
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const loading = loadedKey !== requestKey
+
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)
 
-  const [showCreateForm, setShowCreateForm] = useState(false)
-  const [selectedStudentId, setSelectedStudentId] = useState(studentFilterId)
+  const [showCreateForm, setShowCreateForm] = useState(() => searchParams.get('new') === '1')
+  const [selectedStudentId, setSelectedStudentId] = useState(() => studentFilterId)
   const [description, setDescription] = useState('')
   const [amountInput, setAmountInput] = useState('')
   const [dueDate, setDueDate] = useState(() => getDefaultDueDate(getYearMonthWithOffset(0)))
@@ -88,17 +108,15 @@ export function BillingPage() {
     let active = true
 
     async function loadBilling() {
-      setLoading(true)
-      setErrorMessage(null)
       try {
         const data = await fetchMonthlyBilling({
           referenceMonth,
           studentId: studentFilterId || undefined,
           status: statusFilter,
         })
-        if (active) {
-          setSummary(data)
-        }
+        if (!active) return
+        setSummary(data)
+        setErrorMessage(null)
       } catch (err) {
         if (!active) return
         if (err instanceof ApiError && err.status === 401) {
@@ -112,15 +130,15 @@ export function BillingPage() {
             : 'Não foi possível carregar o painel financeiro.',
         )
       } finally {
-        if (active) setLoading(false)
+        if (active) setLoadedKey(requestKey)
       }
     }
 
-    loadBilling()
+    void loadBilling()
     return () => {
       active = false
     }
-  }, [referenceMonth, studentFilterId, statusFilter, reloadKey, navigate])
+  }, [referenceMonth, studentFilterId, statusFilter, requestKey, navigate])
 
   useEffect(() => {
     let active = true
@@ -135,6 +153,57 @@ export function BillingPage() {
       active = false
     }
   }, [])
+
+  const studentsById = useMemo(
+    () => new Map(students.map((student) => [student.id, student])),
+    [students],
+  )
+
+  const filteredStudentName = useMemo(() => {
+    if (!studentFilterId) return null
+    return (
+      studentsById.get(studentFilterId)?.fullName ??
+      summary?.payments.find((p) => p.studentId === studentFilterId)?.studentFullName ??
+      'aluno selecionado'
+    )
+  }, [studentFilterId, studentsById, summary])
+
+  const visiblePayments = useMemo(() => {
+    const payments = summary?.payments ?? []
+    const term = searchQuery.trim().toLowerCase()
+    if (!term) return payments
+    return payments.filter(
+      (payment) =>
+        payment.studentFullName.toLowerCase().includes(term) ||
+        payment.description.toLowerCase().includes(term),
+    )
+  }, [summary, searchQuery])
+
+  const activeStudentsWithoutBilling = useMemo(() => {
+    if (loading || !summary || statusFilter !== 'ALL' || studentFilterId) return []
+    const billedStudentIds = new Set(
+      summary.payments
+        .filter((payment) => payment.status !== 'CANCELED')
+        .map((payment) => payment.studentId),
+    )
+    return students.filter(
+      (student) => student.status === 'ACTIVE' && !billedStudentIds.has(student.id),
+    )
+  }, [loading, summary, statusFilter, studentFilterId, students])
+
+  function handlePrefillPayment(student: StudentListItem) {
+    setSelectedStudentId(student.id)
+    setDescription(`Mensalidade ${formatMonthLabel(referenceMonth)}`)
+    setDueDate(getDefaultDueDate(referenceMonth))
+    setErrorMessage(null)
+    setShowCreateForm(true)
+  }
+
+  function clearStudentFilter() {
+    const next = new URLSearchParams(searchParams)
+    next.delete('studentId')
+    setSearchParams(next)
+  }
 
   async function handleCreatePayment(e: FormEvent) {
     e.preventDefault()
@@ -265,18 +334,17 @@ export function BillingPage() {
         </button>
       }
     >
-      <div className="space-y-5">
-
+      <div className="space-y-4">
         {studentFilterId && (
-          <div className="flex items-center justify-between rounded-[4px] border border-mk-gold/40 bg-[#FFFDF5] px-4 py-2.5 text-xs dark:border-mk-gold/30 dark:bg-mk-dark-surface">
-            <span>Filtrando cobranças de um aluno específico.</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-mk-gold/40 bg-mk-gold/5 px-4 py-2.5 text-xs text-mk-ink dark:border-mk-gold/30 dark:bg-mk-dark-surface dark:text-mk-ivory">
+            <span>
+              Filtrando cobranças de{' '}
+              <strong className="font-medium">{filteredStudentName}</strong>.
+            </span>
             <button
               type="button"
-              onClick={() => {
-                searchParams.delete('studentId')
-                setSearchParams(searchParams)
-              }}
-              className="font-bold uppercase tracking-wider text-mk-gold-text hover:underline dark:text-mk-gold"
+              onClick={clearStudentFilter}
+              className="font-medium text-mk-gold-text hover:underline dark:text-mk-gold"
             >
               Mostrar todos
             </button>
@@ -286,7 +354,7 @@ export function BillingPage() {
         {errorMessage && (
           <div
             role="alert"
-            className="rounded-[4px] border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-200"
+            className="rounded-xl border border-mk-crimson/30 bg-mk-crimson/5 px-4 py-3 text-sm text-mk-crimson dark:border-mk-crimson/40 dark:bg-mk-crimson/10"
           >
             {errorMessage}
           </div>
@@ -295,25 +363,32 @@ export function BillingPage() {
         {feedbackMessage && (
           <div
             role="status"
-            className="rounded-[4px] border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-950/40 dark:text-emerald-200"
+            className="rounded-xl border border-mk-emerald/30 bg-mk-emerald/5 px-4 py-3 text-sm text-mk-emerald dark:border-mk-emerald/40 dark:bg-mk-emerald/10"
           >
             {feedbackMessage}
           </div>
         )}
 
         {showCreateForm && (
-          <section className="rounded-[6px] border border-mk-gold/40 bg-white p-5 dark:border-mk-gold/30 dark:bg-mk-dark-surface">
-            <h3 className="mb-4 flex items-center gap-2 text-sm font-bold uppercase tracking-[0.14em] text-black dark:text-mk-ivory">
-              <CircleDollarSign className="h-4 w-4 text-mk-gold-text dark:text-mk-gold" />
-              Registrar nova cobrança
-            </h3>
+          <section className="rounded-xl border border-mk-rule bg-white p-5 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+            <div className="mb-4 flex items-center justify-between border-b border-mk-rule pb-3 dark:border-mk-dark-rule">
+              <h3 className="flex items-center gap-2 font-display text-base font-medium text-mk-ink dark:text-mk-ivory">
+                <CircleDollarSign className="h-4 w-4 text-mk-gold" aria-hidden="true" />
+                Registrar nova cobrança
+              </h3>
+              <button
+                type="button"
+                aria-label="Cancelar formulário"
+                onClick={() => setShowCreateForm(false)}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-mk-rule text-mk-muted hover:text-mk-ink dark:border-mk-dark-rule dark:text-mk-dark-muted dark:hover:text-mk-ivory"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
 
             <form onSubmit={handleCreatePayment} className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5 sm:col-span-2">
-                <label
-                  htmlFor="billing-student"
-                  className="block text-[11px] font-bold uppercase tracking-[0.12em] text-mk-stone dark:text-mk-stone-dark"
-                >
+              <div className="sm:col-span-2">
+                <label htmlFor="billing-student" className={LABEL_CLASS}>
                   Aluno
                 </label>
                 <select
@@ -321,7 +396,7 @@ export function BillingPage() {
                   required
                   value={selectedStudentId}
                   onChange={(e) => setSelectedStudentId(e.target.value)}
-                  className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-mk-gold focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory"
+                  className={INPUT_CLASS}
                 >
                   <option value="">Selecione um aluno...</option>
                   {students.map((student) => (
@@ -332,11 +407,8 @@ export function BillingPage() {
                 </select>
               </div>
 
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="billing-description"
-                  className="block text-[11px] font-bold uppercase tracking-[0.12em] text-mk-stone dark:text-mk-stone-dark"
-                >
+              <div>
+                <label htmlFor="billing-description" className={LABEL_CLASS}>
                   Descrição
                 </label>
                 <input
@@ -347,16 +419,13 @@ export function BillingPage() {
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Ex.: Mensalidade Dezembro (3x)"
-                  className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-mk-gold focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory"
+                  className={INPUT_CLASS}
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="billing-amount"
-                    className="block text-[11px] font-bold uppercase tracking-[0.12em] text-mk-stone dark:text-mk-stone-dark"
-                  >
+                <div>
+                  <label htmlFor="billing-amount" className={LABEL_CLASS}>
                     Valor (R$)
                   </label>
                   <input
@@ -367,14 +436,11 @@ export function BillingPage() {
                     value={amountInput}
                     onChange={(e) => setAmountInput(e.target.value)}
                     placeholder="350,00"
-                    className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-mk-gold focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory"
+                    className={INPUT_CLASS}
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="billing-due-date"
-                    className="block text-[11px] font-bold uppercase tracking-[0.12em] text-mk-stone dark:text-mk-stone-dark"
-                  >
+                <div>
+                  <label htmlFor="billing-due-date" className={LABEL_CLASS}>
                     Vencimento
                   </label>
                   <input
@@ -383,16 +449,13 @@ export function BillingPage() {
                     required
                     value={dueDate}
                     onChange={(e) => setDueDate(e.target.value)}
-                    className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-mk-gold focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory"
+                    className={INPUT_CLASS}
                   />
                 </div>
               </div>
 
-              <div className="space-y-1.5 sm:col-span-2">
-                <label
-                  htmlFor="billing-notes"
-                  className="block text-[11px] font-bold uppercase tracking-[0.12em] text-mk-stone dark:text-mk-stone-dark"
-                >
+              <div className="sm:col-span-2">
+                <label htmlFor="billing-notes" className={LABEL_CLASS}>
                   Observações (opcional)
                 </label>
                 <input
@@ -402,18 +465,25 @@ export function BillingPage() {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Ex.: Plano trimestral com vencimento dia 10"
-                  className="w-full rounded-[4px] border border-mk-hairline bg-white px-3 py-2 text-sm text-black focus:border-mk-gold focus:outline-none dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory"
+                  className={INPUT_CLASS}
                 />
               </div>
 
-              <div className="flex justify-end sm:col-span-2">
+              <div className="flex items-center justify-end gap-2 sm:col-span-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateForm(false)}
+                  className="inline-flex h-9 items-center rounded-lg border border-mk-rule bg-white px-3.5 text-xs font-medium text-mk-muted transition hover:text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted dark:hover:text-mk-ivory"
+                >
+                  Cancelar
+                </button>
                 <button
                   type="submit"
                   disabled={creating}
-                  className="inline-flex h-10 items-center gap-2 rounded-[4px] bg-black px-4 text-xs font-bold uppercase tracking-[0.14em] text-white transition hover:bg-mk-charcoal disabled:opacity-50 dark:bg-mk-gold dark:text-black dark:hover:bg-mk-gold-hover"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-mk-ink px-4 text-xs font-medium text-white transition hover:bg-mk-ink/90 disabled:opacity-50 dark:bg-mk-ivory dark:text-mk-ink dark:hover:bg-white"
                 >
-                  <Check className="h-3.5 w-3.5" />
-                  {creating ? 'Salvando...' : 'Confirmar cobrança'}
+                  <Check className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                  <span>{creating ? 'Salvando...' : 'Confirmar cobrança'}</span>
                 </button>
               </div>
             </form>
@@ -421,82 +491,154 @@ export function BillingPage() {
         )}
 
         <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-[4px] border border-mk-hairline bg-white p-3.5 dark:border-white/10 dark:bg-mk-dark-surface">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-300">
-              Recebido
-            </span>
-            <p className="mt-1 font-serif text-xl font-semibold sm:text-2xl">
+          <div className="rounded-xl border border-mk-rule bg-white p-4 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+            <div className="flex items-center gap-2 text-xs text-mk-muted dark:text-mk-dark-muted">
+              <span className="h-1.5 w-1.5 rounded-full bg-mk-emerald" aria-hidden="true" />
+              <span>Recebido</span>
+            </div>
+            <p className="mt-2 font-mono text-xl font-medium text-mk-ink sm:text-2xl dark:text-mk-ivory">
               {formatCurrencyBRL(summary?.receivedAmountCents ?? 0)}
             </p>
           </div>
-          <div className="rounded-[4px] border border-mk-hairline bg-white p-3.5 dark:border-white/10 dark:bg-mk-dark-surface">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-mk-stone dark:text-mk-stone-dark">
-              A receber
-            </span>
-            <p className="mt-1 font-serif text-xl font-semibold sm:text-2xl">
+          <div className="rounded-xl border border-mk-rule bg-white p-4 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+            <div className="flex items-center gap-2 text-xs text-mk-muted dark:text-mk-dark-muted">
+              <span className="h-1.5 w-1.5 rounded-full bg-mk-gold" aria-hidden="true" />
+              <span>A receber</span>
+            </div>
+            <p className="mt-2 font-mono text-xl font-medium text-mk-ink sm:text-2xl dark:text-mk-ivory">
               {formatCurrencyBRL(summary?.pendingAmountCents ?? 0)}
             </p>
           </div>
-          <div className="rounded-[4px] border border-mk-hairline bg-white p-3.5 dark:border-white/10 dark:bg-mk-dark-surface">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-rose-700 dark:text-rose-300">
-              Em atraso
-            </span>
-            <p className="mt-1 font-serif text-xl font-semibold sm:text-2xl">
+          <div className="rounded-xl border border-mk-rule bg-white p-4 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+            <div className="flex items-center gap-2 text-xs text-mk-muted dark:text-mk-dark-muted">
+              <span className="h-1.5 w-1.5 rounded-full bg-mk-crimson" aria-hidden="true" />
+              <span>Em atraso</span>
+            </div>
+            <p className="mt-2 font-mono text-xl font-medium text-mk-ink sm:text-2xl dark:text-mk-ivory">
               {formatCurrencyBRL(summary?.overdueAmountCents ?? 0)}
             </p>
           </div>
-          <div className="rounded-[4px] border border-mk-hairline bg-white p-3.5 dark:border-white/10 dark:bg-mk-dark-surface">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-mk-gold-text dark:text-mk-gold">
-              Previsto no mês
-            </span>
-            <p className="mt-1 font-serif text-xl font-semibold sm:text-2xl">
+          <div className="rounded-xl border border-mk-rule bg-white p-4 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+            <div className="flex items-center gap-2 text-xs text-mk-muted dark:text-mk-dark-muted">
+              <span className="h-1.5 w-1.5 rounded-full bg-mk-ink/30 dark:bg-mk-ivory/40" aria-hidden="true" />
+              <span>Previsto no mês</span>
+            </div>
+            <p className="mt-2 font-mono text-xl font-medium text-mk-ink sm:text-2xl dark:text-mk-ivory">
               {formatCurrencyBRL(summary?.expectedAmountCents ?? 0)}
             </p>
           </div>
         </section>
 
-        <div className="flex flex-col justify-between gap-3 rounded-[4px] border border-mk-hairline bg-white p-3.5 sm:flex-row sm:items-center dark:border-white/10 dark:bg-mk-dark-surface">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setMonthOffset((m) => m - 1)}
-              aria-label="Mês anterior"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-mk-hairline text-black hover:border-black dark:border-white/15 dark:text-mk-ivory dark:hover:border-mk-gold"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setMonthOffset(0)}
-              className="inline-flex h-8 items-center rounded-[4px] border border-mk-hairline px-3 text-[11px] font-bold uppercase tracking-wider text-black hover:border-black dark:border-white/15 dark:text-mk-ivory dark:hover:border-mk-gold"
-            >
-              Mês atual
-            </button>
-            <button
-              type="button"
-              onClick={() => setMonthOffset((m) => m + 1)}
-              aria-label="Próximo mês"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-mk-hairline text-black hover:border-black dark:border-white/15 dark:text-mk-ivory dark:hover:border-mk-gold"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-            <span className="ml-1 text-xs font-semibold text-black dark:text-mk-ivory">
-              {formatMonthLabel(referenceMonth)}
-            </span>
+        {activeStudentsWithoutBilling.length > 0 && (
+          <section className="rounded-xl border border-mk-rule bg-white p-5 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mk-rule pb-3 dark:border-mk-dark-rule">
+              <div className="flex items-center gap-2">
+                <UserPlus className="h-4 w-4 text-mk-gold" aria-hidden="true" />
+                <h3 className="font-display text-sm font-medium text-mk-ink dark:text-mk-ivory">
+                  Alunos ativos sem cobrança neste mês
+                </h3>
+                <span className="rounded-md bg-mk-surface px-1.5 py-0.5 font-mono text-[10px] text-mk-muted dark:bg-mk-dark-elevated dark:text-mk-dark-muted">
+                  {activeStudentsWithoutBilling.length}
+                </span>
+              </div>
+              <span className="text-xs text-mk-muted dark:text-mk-dark-muted">
+                {formatMonthLabel(referenceMonth)}
+              </span>
+            </div>
+
+            <div className="mt-3 divide-y divide-mk-rule dark:divide-mk-dark-rule">
+              {activeStudentsWithoutBilling.map((student) => (
+                <div
+                  key={student.id}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
+                >
+                  <div>
+                    <Link
+                      to={`/alunos/${student.id}?tab=billing`}
+                      className="text-sm font-medium text-mk-ink hover:text-mk-gold-text dark:text-mk-ivory dark:hover:text-mk-gold"
+                    >
+                      {student.fullName}
+                    </Link>
+                    {student.intendedWeeklyFrequency && (
+                      <p className="font-mono text-[11px] text-mk-muted dark:text-mk-dark-muted">
+                        {student.intendedWeeklyFrequency}x/semana
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Lançar cobrança para ${student.fullName}`}
+                    onClick={() => handlePrefillPayment(student)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-ink transition hover:border-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
+                  >
+                    <Plus className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                    <span>Lançar cobrança</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <div className="flex flex-col gap-3 rounded-xl border border-mk-rule bg-white p-3.5 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setMonthOffset((m) => m - 1)}
+                aria-label="Mês anterior"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-mk-rule text-mk-ink transition hover:border-mk-ink dark:border-mk-dark-rule dark:text-mk-ivory dark:hover:border-mk-gold"
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMonthOffset(0)}
+                className="inline-flex h-8 items-center rounded-lg border border-mk-rule px-3 text-xs font-medium text-mk-ink transition hover:border-mk-ink dark:border-mk-dark-rule dark:text-mk-ivory dark:hover:border-mk-gold"
+              >
+                Mês atual
+              </button>
+              <button
+                type="button"
+                onClick={() => setMonthOffset((m) => m + 1)}
+                aria-label="Próximo mês"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-mk-rule text-mk-ink transition hover:border-mk-ink dark:border-mk-dark-rule dark:text-mk-ivory dark:hover:border-mk-gold"
+              >
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <span className="ml-1 text-xs font-medium text-mk-ink dark:text-mk-ivory">
+                {formatMonthLabel(referenceMonth)}
+              </span>
+            </div>
+
+            <div className="relative w-full sm:w-72">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-2 h-4 w-4 text-mk-muted dark:text-mk-dark-muted"
+              />
+              <input
+                type="search"
+                aria-label="Buscar cobrança por aluno ou descrição"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar por aluno ou descrição..."
+                className="h-8 w-full rounded-lg border border-mk-rule bg-white pl-9 pr-3 text-xs text-mk-ink placeholder:text-mk-muted/70 focus:border-mk-ink focus:outline-none dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:placeholder:text-mk-dark-muted/70 dark:focus:border-mk-gold"
+              />
+            </div>
           </div>
 
           <div
             role="group"
             aria-label="Filtrar por situação da cobrança"
-            className="flex flex-wrap gap-1.5"
+            className="flex flex-wrap gap-1.5 border-t border-mk-rule pt-3 dark:border-mk-dark-rule"
           >
             {(
               [
-                { key: 'ALL', label: 'Todas' },
-                { key: 'PENDING', label: 'Pendentes' },
-                { key: 'OVERDUE', label: 'Em atraso' },
-                { key: 'PAID', label: 'Pagas' },
-                { key: 'CANCELED', label: 'Canceladas' },
+                { key: 'ALL', label: 'Todas', dot: null },
+                { key: 'PENDING', label: 'Pendentes', dot: 'bg-mk-gold' },
+                { key: 'OVERDUE', label: 'Em atraso', dot: 'bg-mk-crimson' },
+                { key: 'PAID', label: 'Pagas', dot: 'bg-mk-emerald' },
+                { key: 'CANCELED', label: 'Canceladas', dot: 'bg-mk-muted/60' },
               ] as const
             ).map((opt) => (
               <button
@@ -504,77 +646,83 @@ export function BillingPage() {
                 type="button"
                 aria-pressed={statusFilter === opt.key}
                 onClick={() => setStatusFilter(opt.key)}
-                className={`rounded-[3px] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
                   statusFilter === opt.key
-                    ? 'bg-black text-white dark:bg-mk-gold dark:text-black'
-                    : 'bg-mk-alabaster text-mk-stone hover:text-black dark:bg-mk-elevated dark:text-mk-stone-dark dark:hover:text-mk-ivory'
+                    ? 'border-mk-ink bg-mk-ink text-white dark:border-mk-ivory dark:bg-mk-ivory dark:text-mk-ink'
+                    : 'border-mk-rule bg-white text-mk-muted hover:border-mk-ink/40 hover:text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated/40 dark:text-mk-dark-muted dark:hover:text-mk-ivory'
                 }`}
               >
-                {opt.label}
+                {opt.dot && (
+                  <span className={`h-1.5 w-1.5 rounded-full ${opt.dot}`} aria-hidden="true" />
+                )}
+                <span>{opt.label}</span>
               </button>
             ))}
           </div>
         </div>
 
-        <section className="rounded-[6px] border border-mk-hairline bg-white p-5 dark:border-white/10 dark:bg-mk-dark-surface">
+        <section className="rounded-xl border border-mk-rule bg-white p-5 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
           {loading ? (
-            <p className="text-sm text-mk-stone dark:text-mk-stone-dark">
+            <p className="text-sm text-mk-muted dark:text-mk-dark-muted">
               Carregando cobranças...
             </p>
-          ) : !summary || summary.payments.length === 0 ? (
-            <p className="text-center text-sm text-mk-stone dark:text-mk-stone-dark">
+          ) : visiblePayments.length === 0 ? (
+            <p className="py-6 text-center text-sm text-mk-muted dark:text-mk-dark-muted">
               Nenhuma cobrança encontrada para este filtro.
             </p>
           ) : (
-            <div className="divide-y divide-mk-hairline dark:divide-white/10">
-              {summary.payments.map((payment) => {
+            <div className="divide-y divide-mk-rule dark:divide-mk-dark-rule">
+              {visiblePayments.map((payment) => {
                 const isBusy = busyPaymentId === payment.id
                 const selectedMethod = methodById[payment.id] || 'PIX'
+                const whatsappHref = payment.studentPhone
+                  ? buildWhatsAppUrl(
+                      payment.studentPhone,
+                      payment.status === 'PAID'
+                        ? `Olá, ${payment.studentFullName}! Confirmamos o recebimento de "${payment.description}" (${formatCurrencyBRL(payment.amountCents)}). Obrigado!`
+                        : `Olá, ${payment.studentFullName}! Lembrete da cobrança "${payment.description}" (${formatCurrencyBRL(payment.amountCents)}) com vencimento em ${formatDateBR(payment.dueDate)}.`,
+                    )
+                  : null
 
                 return (
                   <div
                     key={payment.id}
-                    className="flex flex-col justify-between gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
+                    className="flex flex-col justify-between gap-3 py-4 first:pt-0 last:pb-0 lg:flex-row lg:items-center"
                   >
                     <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-serif text-lg font-semibold text-black dark:text-mk-ivory">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="font-mono text-base font-medium text-mk-ink dark:text-mk-ivory">
                           {formatCurrencyBRL(payment.amountCents)}
                         </span>
-                        <span
-                          className={`rounded-[3px] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                            payment.status === 'PAID'
-                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                              : payment.overdue
-                                ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-                                : payment.status === 'CANCELED'
-                                  ? 'bg-zinc-200 text-zinc-700 dark:bg-white/10 dark:text-mk-stone-dark'
-                                  : 'bg-mk-alabaster text-black dark:bg-white/10 dark:text-mk-ivory'
-                          }`}
-                        >
+                        <span className="inline-flex items-center gap-1.5 text-xs text-mk-muted dark:text-mk-dark-muted">
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${getPaymentDotClass(payment)}`}
+                            aria-hidden="true"
+                          />
                           {payment.overdue ? 'Em atraso' : PAYMENT_STATUS_LABELS[payment.status]}
                         </span>
                         {payment.paymentMethod && (
-                          <span className="text-[11px] font-medium text-mk-stone dark:text-mk-stone-dark">
-                            • {PAYMENT_METHOD_LABELS[payment.paymentMethod]}
+                          <span className="text-xs text-mk-muted dark:text-mk-dark-muted">
+                            · {PAYMENT_METHOD_LABELS[payment.paymentMethod]}
                           </span>
                         )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-2 text-sm">
                         <Link
-                          to={`/alunos/${payment.studentId}`}
-                          className="font-medium text-black hover:text-mk-gold-text dark:text-mk-ivory dark:hover:text-mk-gold"
+                          to={`/alunos/${payment.studentId}?tab=billing`}
+                          className="font-display font-medium text-mk-ink hover:text-mk-gold-text dark:text-mk-ivory dark:hover:text-mk-gold"
                         >
                           {payment.studentFullName}
                         </Link>
-                        <span className="text-xs text-mk-stone dark:text-mk-stone-dark">
-                          — {payment.description} • Vencimento {formatDateBR(payment.dueDate)}
+                        <span className="text-xs text-mk-muted dark:text-mk-dark-muted">
+                          — {payment.description} · Vencimento{' '}
+                          <span className="font-mono">{formatDateBR(payment.dueDate)}</span>
                         </span>
                       </div>
 
                       {payment.notes && (
-                        <p className="text-xs text-mk-stone dark:text-mk-stone-dark">
+                        <p className="text-xs text-mk-muted dark:text-mk-dark-muted">
                           {payment.notes}
                         </p>
                       )}
@@ -593,7 +741,7 @@ export function BillingPage() {
                                 [payment.id]: e.target.value as PaymentMethod,
                               }))
                             }
-                            className="h-8 rounded-[3px] border border-mk-hairline bg-white px-2 text-xs text-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-ivory"
+                            className="h-8 rounded-lg border border-mk-rule bg-white px-2 text-xs text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
                           >
                             {(['PIX', 'CASH', 'CREDIT_CARD', 'DEBIT_CARD', 'BANK_TRANSFER', 'OTHER'] as const).map(
                               (method) => (
@@ -609,22 +757,48 @@ export function BillingPage() {
                             disabled={isBusy}
                             aria-label={`Dar baixa na cobrança de ${payment.studentFullName}`}
                             onClick={() => handleMarkPaid(payment)}
-                            className="inline-flex h-8 items-center gap-1 rounded-[3px] border border-emerald-300 bg-emerald-50 px-2.5 text-[11px] font-bold uppercase tracking-wider text-emerald-800 hover:bg-emerald-100 disabled:opacity-40 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-emerald transition hover:border-mk-emerald/50 disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated"
                           >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Dar baixa</span>
                           </button>
+
+                          {whatsappHref && (
+                            <a
+                              href={whatsappHref}
+                              target="_blank"
+                              rel="noreferrer"
+                              aria-label={`Enviar lembrete via WhatsApp para ${payment.studentFullName}`}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-emerald transition hover:border-mk-emerald/50 dark:border-mk-dark-rule dark:bg-mk-dark-elevated"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>WhatsApp</span>
+                            </a>
+                          )}
 
                           <button
                             type="button"
                             disabled={isBusy}
                             aria-label={`Cancelar cobrança de ${payment.studentFullName}`}
                             onClick={() => handleReopenOrCancel(payment, 'cancel')}
-                            className="inline-flex h-8 items-center rounded-[3px] border border-mk-hairline bg-white px-2.5 text-[11px] font-semibold text-mk-stone hover:text-black disabled:opacity-40 dark:border-white/15 dark:bg-mk-elevated dark:text-mk-stone-dark"
+                            className="inline-flex h-8 items-center rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-muted transition hover:border-mk-ink hover:text-mk-ink disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted"
                           >
                             Cancelar
                           </button>
                         </>
+                      )}
+
+                      {payment.status === 'PAID' && whatsappHref && (
+                        <a
+                          href={whatsappHref}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`Enviar recibo via WhatsApp para ${payment.studentFullName}`}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-emerald transition hover:border-mk-emerald/50 dark:border-mk-dark-rule dark:bg-mk-dark-elevated"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Recibo</span>
+                        </a>
                       )}
 
                       {(payment.status === 'PAID' || payment.status === 'CANCELED') && (
@@ -633,9 +807,9 @@ export function BillingPage() {
                           disabled={isBusy}
                           aria-label={`Reabrir cobrança de ${payment.studentFullName}`}
                           onClick={() => handleReopenOrCancel(payment, 'reopen')}
-                          className="inline-flex h-8 items-center gap-1 rounded-[3px] border border-mk-hairline bg-white px-2.5 text-[11px] font-semibold text-mk-stone hover:text-black disabled:opacity-40 dark:border-white/15 dark:bg-mk-elevated dark:text-mk-stone-dark"
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-muted transition hover:border-mk-ink hover:text-mk-ink disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted"
                         >
-                          <RotateCcw className="h-3 w-3" />
+                          <RotateCcw className="h-3 w-3" aria-hidden="true" />
                           <span>Reabrir</span>
                         </button>
                       )}
@@ -645,7 +819,7 @@ export function BillingPage() {
                           type="button"
                           disabled={isBusy}
                           onClick={() => handleDelete(payment)}
-                          className="inline-flex h-8 items-center rounded-[3px] bg-rose-600 px-2.5 text-[11px] font-bold text-white hover:bg-rose-700"
+                          className="inline-flex h-8 items-center rounded-lg bg-mk-crimson px-2.5 text-xs font-medium text-white hover:bg-mk-crimson/90"
                         >
                           Confirmar exclusão
                         </button>
@@ -655,9 +829,9 @@ export function BillingPage() {
                           disabled={isBusy}
                           aria-label={`Excluir cobrança de ${payment.studentFullName}`}
                           onClick={() => setConfirmDeleteId(payment.id)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-[3px] border border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-800/50 dark:text-rose-300 dark:hover:bg-rose-950/40"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-mk-rule text-mk-crimson transition hover:border-mk-crimson/50 dark:border-mk-dark-rule"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       )}
                     </div>
