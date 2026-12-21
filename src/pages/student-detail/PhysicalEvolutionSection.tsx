@@ -29,7 +29,7 @@ export function PhysicalEvolutionSection({ history }: PhysicalEvolutionSectionPr
 
   if (!firstChartableMetric) {
     return (
-      <section className="space-y-3 rounded-[4px] bg-white p-5 shadow-[0_2px_14px_rgba(0,0,0,0.04)] dark:border dark:border-white/12 dark:bg-mk-charcoal">
+      <section className="space-y-3 rounded-xl border border-mk-rule bg-white p-5 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
         <div className="flex items-center gap-2">
           <TrendingUp className="h-4 w-4 text-mk-gold-text dark:text-mk-gold" />
           <h3 className="font-serif text-lg font-semibold tracking-tight text-black dark:text-mk-ivory">
@@ -61,7 +61,7 @@ export function PhysicalEvolutionSection({ history }: PhysicalEvolutionSectionPr
   }
 
   return (
-    <section className="space-y-4 rounded-[4px] bg-white p-5 shadow-[0_2px_14px_rgba(0,0,0,0.04)] dark:border dark:border-white/12 dark:bg-mk-charcoal">
+    <section className="space-y-4 rounded-xl border border-mk-rule bg-white p-5 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">

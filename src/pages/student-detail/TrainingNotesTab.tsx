@@ -17,15 +17,17 @@ interface TrainingNotesTabProps {
   submitting: boolean
   deletingId: string | null
   allowDelete?: boolean
+  initialOpenForm?: boolean
+  initialSessionDate?: string
 }
 
 function getTodayIsoDate(): string {
   return new Date().toLocaleDateString('sv-SE')
 }
 
-function buildEmptyForm(): TrainingNotePayload {
+function buildEmptyForm(sessionDate?: string): TrainingNotePayload {
   return {
-    sessionDate: getTodayIsoDate(),
+    sessionDate: sessionDate || getTodayIsoDate(),
     category: 'WORKOUT',
     title: '',
     notes: '',
@@ -48,10 +50,12 @@ export function TrainingNotesTab({
   submitting,
   deletingId,
   allowDelete = true,
+  initialOpenForm = false,
+  initialSessionDate,
 }: TrainingNotesTabProps) {
-  const [showForm, setShowForm] = useState(false)
+  const [showForm, setShowForm] = useState(() => initialOpenForm)
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null)
-  const [form, setForm] = useState<TrainingNotePayload>(() => buildEmptyForm())
+  const [form, setForm] = useState<TrainingNotePayload>(() => buildEmptyForm(initialSessionDate))
   const [categoryFilter, setCategoryFilter] = useState<TrainingNoteCategory | 'ALL'>('ALL')
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [validationError, setValidationError] = useState<string | null>(null)
@@ -122,7 +126,7 @@ export function TrainingNotesTab({
   }
 
   return (
-    <section className="space-y-5 rounded-[4px] bg-white p-5 shadow-[0_2px_14px_rgba(0,0,0,0.04)] dark:border dark:border-white/12 dark:bg-mk-charcoal">
+    <section className="space-y-5 rounded-xl border border-mk-rule bg-white p-5 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
@@ -144,10 +148,10 @@ export function TrainingNotesTab({
           aria-expanded={showForm}
           aria-controls="training-note-form"
           onClick={showForm ? handleCancelForm : handleOpenCreate}
-          className={`inline-flex h-9 items-center gap-1.5 rounded-[4px] px-3 text-[11px] font-bold uppercase tracking-wider transition ${
+          className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition ${
             showForm
-              ? 'border border-mk-hairline bg-white text-mk-stone hover:text-black dark:border-white/15 dark:bg-mk-elevated dark:text-mk-stone-dark dark:hover:text-mk-ivory'
-              : 'bg-black text-white hover:bg-mk-charcoal dark:bg-mk-gold dark:text-black dark:hover:bg-mk-gold-hover'
+              ? 'border border-mk-rule bg-white text-mk-muted hover:text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted dark:hover:text-mk-ivory'
+              : 'bg-mk-ink text-white hover:bg-mk-ink/90 dark:bg-mk-ivory dark:text-mk-ink dark:hover:bg-white'
           }`}
         >
           {showForm ? (
@@ -264,7 +268,7 @@ export function TrainingNotesTab({
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-2 rounded-[4px] bg-mk-gold px-4 py-2 text-xs font-bold uppercase tracking-wider text-black transition hover:bg-mk-gold-hover disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-lg bg-mk-ink px-4 py-2 text-xs font-medium text-white transition hover:bg-mk-ink/90 disabled:opacity-60 dark:bg-mk-ivory dark:text-mk-ink dark:hover:bg-white"
             >
               {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
               <span>

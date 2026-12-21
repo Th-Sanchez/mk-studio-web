@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as billingService from '../services/billingService'
 import * as scheduleService from '../services/scheduleService'
 import * as studentService from '../services/studentService'
+import * as userService from '../services/userService'
 import {
   createDefaultRegistrationPayload,
   type AnamnesisHistoryItem,
@@ -127,6 +128,16 @@ function renderDetail(id = 'abc12345-0000-0000-0000-000000000001') {
 describe('StudentDetailPage', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
+    vi.spyOn(userService, 'listTeamUsers').mockResolvedValue([
+      {
+        id: 'user-inst-1',
+        name: 'Camila Souza',
+        email: 'camila@mkstudio.local',
+        role: 'INSTRUCTOR',
+        active: true,
+        createdAt: '2026-12-01T10:00:00Z',
+      },
+    ])
     vi.spyOn(studentService, 'fetchStudentTrainingNotes').mockResolvedValue([])
     vi.spyOn(scheduleService, 'fetchStudentAttendance').mockResolvedValue({
       scheduledCount: 1,
@@ -158,7 +169,7 @@ describe('StudentDetailPage', () => {
     ])
   })
 
-  it('carrega detalhes, exibe alertas de saúde e alterna pelas 6 abas', async () => {
+  it('carrega detalhes, exibe alertas de saúde e alterna pelas 7 abas', async () => {
     const detail = makeStudentDetail()
     vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
     vi.spyOn(studentService, 'fetchStudentAnamnesisHistory').mockResolvedValue([
@@ -172,6 +183,9 @@ describe('StudentDetailPage', () => {
     expect(screen.getByText('Problema articular: Joelho direito')).toBeInTheDocument()
     expect(screen.getByText('6. Informações Físicas e Avaliação')).toBeInTheDocument()
 
+    await user.click(screen.getByRole('tab', { name: /financeiro/i }))
+    expect(screen.getByText('Mensalidades e Pagamentos')).toBeInTheDocument()
+
     await user.click(screen.getByRole('tab', { name: /histórico médico/i }))
     expect(screen.getByText('Condições atuais')).toBeInTheDocument()
     expect(screen.getByText('Detalhe: Joelho direito')).toBeInTheDocument()
@@ -182,7 +196,7 @@ describe('StudentDetailPage', () => {
 
     await user.click(screen.getByRole('tab', { name: /cadastro & emergência/i }))
     expect(screen.getByText('Dados Pessoais, Endereço e Emergência')).toBeInTheDocument()
-    expect(screen.getByText('Mensalidades e Pagamentos')).toBeInTheDocument()
+    expect(screen.queryByText('Mensalidades e Pagamentos')).not.toBeInTheDocument()
     expect(screen.getByText(/Piracaia\/SP/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('tab', { name: /termo & assinatura/i }))
@@ -427,6 +441,7 @@ describe('StudentDetailPage', () => {
 
     const assessmentTab = screen.getByRole('tab', { name: /avaliação & notas/i })
     const trainingTab = screen.getByRole('tab', { name: /treinos & notas/i })
+    const billingTab = screen.getByRole('tab', { name: /financeiro/i })
     const medicalTab = screen.getByRole('tab', { name: /histórico médico/i })
     const consentTab = screen.getByRole('tab', { name: /termo & assinatura/i })
 
@@ -437,6 +452,11 @@ describe('StudentDetailPage', () => {
     expect(trainingTab).toHaveAttribute('aria-selected', 'true')
     expect(trainingTab).toHaveFocus()
     expect(screen.getByRole('tabpanel', { name: /treinos & notas/i })).toBeInTheDocument()
+
+    await user.keyboard('{ArrowRight}')
+    expect(billingTab).toHaveAttribute('aria-selected', 'true')
+    expect(billingTab).toHaveFocus()
+    expect(screen.getByRole('tabpanel', { name: /financeiro/i })).toBeInTheDocument()
 
     await user.keyboard('{ArrowRight}')
     expect(medicalTab).toHaveAttribute('aria-selected', 'true')
@@ -618,12 +638,13 @@ describe('StudentDetailPage', () => {
     expect(await screen.findByText('Maria Silva')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /exportar ficha em pdf/i })).not.toBeInTheDocument()
     expect(screen.queryByText('Status Cadastral')).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: /financeiro/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /salvar avaliação/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /nova reavaliação/i })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('tab', { name: /treinos & notas/i }))
     expect(screen.getByText('Frequência e Sessões')).toBeInTheDocument()
-    expect(screen.getByText('100%')).toBeInTheDocument()
+    expect(screen.getAllByText('100%').length).toBeGreaterThanOrEqual(1)
     expect(screen.getByRole('button', { name: /nova anotação/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /editar anotação treino base/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /excluir anotação treino base/i })).not.toBeInTheDocument()
@@ -635,5 +656,156 @@ describe('StudentDetailPage', () => {
 
     await user.click(screen.getByRole('tab', { name: /termo & assinatura/i }))
     expect(screen.queryByRole('button', { name: /exportar dados do titular em json/i })).not.toBeInTheDocument()
+  })
+
+  it('exibe onboarding ao ativar aluno NEW, agenda sessão inline e abre nota na data da sessão', async () => {
+    const detail = makeStudentDetail()
+    vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
+    vi.spyOn(studentService, 'fetchStudentAnamnesisHistory').mockResolvedValue([
+      makeHistoryItem(detail),
+    ])
+    vi.spyOn(studentService, 'updateStudentStatus').mockResolvedValue({
+      ...detail,
+      status: 'ACTIVE',
+    })
+    const createdSession = {
+      id: 'session-new-1',
+      studentId: detail.id,
+      studentFullName: detail.fullName,
+      studentPhone: detail.phone,
+      instructorId: 'user-inst-1',
+      instructorName: 'Camila Souza',
+      sessionDate: '2026-12-22',
+      startTime: '09:00:00',
+      endTime: '10:00:00',
+      status: 'SCHEDULED' as const,
+      notes: 'Avaliação inicial',
+      checkedInAt: null,
+      createdByName: 'Personal MK',
+      createdAt: '2026-12-21T10:00:00Z',
+      updatedAt: '2026-12-21T10:00:00Z',
+    }
+    const createSessionSpy = vi
+      .spyOn(scheduleService, 'createTrainingSession')
+      .mockResolvedValue(createdSession)
+    vi.spyOn(scheduleService, 'fetchStudentAttendance')
+      .mockResolvedValueOnce({
+        scheduledCount: 0,
+        completedCount: 0,
+        missedCount: 0,
+        canceledCount: 0,
+        attendanceRatePercent: 0,
+        sessions: [],
+      })
+      .mockResolvedValueOnce({
+        scheduledCount: 1,
+        completedCount: 0,
+        missedCount: 0,
+        canceledCount: 0,
+        attendanceRatePercent: 0,
+        sessions: [createdSession],
+      })
+
+    const user = userEvent.setup()
+    renderDetail(detail.id)
+
+    await screen.findByText('Maria Silva')
+    await user.click(screen.getByRole('button', { name: /^Ativo$/i }))
+
+    expect(
+      await screen.findByText('Aluno ativado! Próximos passos recomendados'),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /agendar primeira sessão/i }))
+    await user.clear(screen.getByLabelText(/^data$/i))
+    await user.type(screen.getByLabelText(/^data$/i), '2026-12-22')
+    await user.selectOptions(screen.getByLabelText(/instrutor/i), 'user-inst-1')
+    await user.click(screen.getByRole('button', { name: /confirmar sessão/i }))
+
+    await waitFor(() => {
+      expect(createSessionSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          studentId: detail.id,
+          instructorId: 'user-inst-1',
+          sessionDate: '2026-12-22',
+        }),
+      )
+      expect(screen.getByRole('button', { name: /registrar nota em 22\/12\/2026/i })).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole('button', { name: /registrar nota em 22\/12\/2026/i }))
+    expect(screen.getByLabelText(/data da sessão/i)).toHaveValue('2026-12-22')
+  })
+
+  it('permite criar cobrança inline e dar baixa pela aba Financeiro', async () => {
+    const detail = makeStudentDetail()
+    vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
+    vi.spyOn(studentService, 'fetchStudentAnamnesisHistory').mockResolvedValue([
+      makeHistoryItem(detail),
+    ])
+
+    const createdPayment = {
+      id: 'pay-2',
+      studentId: detail.id,
+      studentFullName: detail.fullName,
+      studentPhone: detail.phone,
+      description: 'Mensalidade Janeiro',
+      referenceMonth: '2027-01',
+      amountCents: 40000,
+      dueDate: '2027-01-10',
+      status: 'PENDING' as const,
+      overdue: false,
+      paymentMethod: null,
+      paidAt: null,
+      notes: null,
+      createdByName: 'Personal MK',
+      createdAt: '2026-12-21T10:00:00Z',
+      updatedAt: '2026-12-21T10:00:00Z',
+    }
+    const createPaySpy = vi
+      .spyOn(billingService, 'createPayment')
+      .mockResolvedValue(createdPayment)
+    const markPaidSpy = vi
+      .spyOn(billingService, 'markPaymentPaid')
+      .mockResolvedValue({ ...createdPayment, status: 'PAID', paymentMethod: 'CASH' })
+    vi.spyOn(billingService, 'fetchStudentPayments')
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([createdPayment])
+      .mockResolvedValueOnce([{ ...createdPayment, status: 'PAID', paymentMethod: 'CASH' }])
+
+    const user = userEvent.setup()
+    renderDetail(detail.id)
+
+    await screen.findByText('Maria Silva')
+    await user.click(screen.getByRole('tab', { name: /financeiro/i }))
+    await user.click(screen.getByRole('button', { name: /nova cobrança/i }))
+
+    const descInput = screen.getByLabelText(/descrição/i)
+    await user.clear(descInput)
+    await user.type(descInput, 'Mensalidade Janeiro')
+    await user.type(screen.getByLabelText(/valor \(r\$\)/i), '400,00')
+    await user.click(screen.getByRole('button', { name: /confirmar cobrança/i }))
+
+    await waitFor(() => {
+      expect(createPaySpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          studentId: detail.id,
+          description: 'Mensalidade Janeiro',
+          amountCents: 40000,
+        }),
+      )
+      expect(screen.getByText('Mensalidade Janeiro')).toBeInTheDocument()
+    })
+
+    await user.selectOptions(
+      screen.getByLabelText(/forma de pagamento de mensalidade janeiro/i),
+      'CASH',
+    )
+    await user.click(screen.getByRole('button', { name: /dar baixa em mensalidade janeiro/i }))
+
+    await waitFor(() => {
+      expect(markPaidSpy).toHaveBeenCalledWith('pay-2', { paymentMethod: 'CASH' })
+      expect(screen.getByText('Pago')).toBeInTheDocument()
+    })
   })
 })

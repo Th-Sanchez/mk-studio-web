@@ -1,11 +1,19 @@
-import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Activity,
   AlertTriangle,
   ArrowLeft,
   Calendar,
   CheckCircle2,
+  CircleDollarSign,
   Contact,
   Dumbbell,
   FileDown,
@@ -13,20 +21,28 @@ import {
   Loader2,
   MessageCircle,
   NotebookPen,
+  Plus,
   ShieldCheck,
-  Sparkles,
   Stethoscope,
   Target,
+  X,
 } from 'lucide-react'
 import { AppShell } from '../components/AppShell'
 import { ApiError } from '../services/api'
 import { getStoredAdminUser, isInstructorUser } from '../services/authService'
 import {
+  cancelPayment,
+  createPayment,
   fetchStudentPayments,
+  formatCurrencyBRL,
   markPaymentPaid,
+  reopenPayment,
+  type CreatePaymentPayload,
   type PaymentItem,
+  type PaymentMethod,
 } from '../services/billingService'
 import {
+  createTrainingSession,
   fetchStudentAttendance,
   updateSessionAttendance,
   type StudentAttendanceSummary,
@@ -48,6 +64,7 @@ import {
   updateStudentStatus,
   updateStudentTrainingNote,
 } from '../services/studentService'
+import { listTeamUsers, type TeamUser } from '../services/userService'
 import {
   GENDER_LABELS,
   PRIMARY_GOAL_LABELS,
@@ -76,17 +93,21 @@ import { MedicalTab } from './student-detail/MedicalTab'
 import { PersonalTab } from './student-detail/PersonalTab'
 import { PhysicalEvolutionSection } from './student-detail/PhysicalEvolutionSection'
 import { ReassessmentHistorySection } from './student-detail/ReassessmentHistorySection'
-import { StudentAttendanceSection } from './student-detail/StudentAttendanceSection'
+import {
+  StudentAttendanceSection,
+  type InlineCreateSessionPayload,
+} from './student-detail/StudentAttendanceSection'
 import { StudentBillingSection } from './student-detail/StudentBillingSection'
 import { TrainingNotesTab } from './student-detail/TrainingNotesTab'
 
-const DETAIL_TABS = [
-  { id: 'assessment', label: 'Avaliação & Notas', Icon: Activity },
-  { id: 'training', label: 'Treinos & Notas', Icon: NotebookPen },
-  { id: 'medical', label: 'Histórico Médico', Icon: Stethoscope },
-  { id: 'activity', label: 'Atividade & Objetivos', Icon: Target },
-  { id: 'personal', label: 'Cadastro & Emergência', Icon: Contact },
-  { id: 'consent', label: 'Termo & Assinatura', Icon: FileSignature },
+const ALL_DETAIL_TABS = [
+  { id: 'assessment', label: 'Avaliação & Notas', Icon: Activity, adminOnly: false },
+  { id: 'training', label: 'Treinos & Notas', Icon: NotebookPen, adminOnly: false },
+  { id: 'billing', label: 'Financeiro', Icon: CircleDollarSign, adminOnly: true },
+  { id: 'medical', label: 'Histórico Médico', Icon: Stethoscope, adminOnly: false },
+  { id: 'activity', label: 'Atividade & Objetivos', Icon: Target, adminOnly: false },
+  { id: 'personal', label: 'Cadastro & Emergência', Icon: Contact, adminOnly: false },
+  { id: 'consent', label: 'Termo & Assinatura', Icon: FileSignature, adminOnly: false },
 ] as const
 
 function sortTrainingNotes(items: TrainingNoteItem[]): TrainingNoteItem[] {
@@ -96,19 +117,71 @@ function sortTrainingNotes(items: TrainingNoteItem[]): TrainingNoteItem[] {
   })
 }
 
+function getInitials(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'AL'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+}
+
+function resolveInitialTab(rawTab: string | null, isInstructor: boolean): DetailTab {
+  if (!rawTab) return 'assessment'
+  const match = ALL_DETAIL_TABS.find((tab) => tab.id === rawTab)
+  if (!match) return 'assessment'
+  if (match.adminOnly && isInstructor) return 'assessment'
+  return match.id
+}
+
+function getTodayIso(): string {
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
 export function StudentDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const isInstructor = isInstructorUser(getStoredAdminUser())
+
+  const visibleTabs = useMemo(
+    () => ALL_DETAIL_TABS.filter((tab) => !tab.adminOnly || !isInstructor),
+    [isInstructor],
+  )
 
   const [student, setStudent] = useState<StudentDetail | null>(null)
   const [anamnesisHistory, setAnamnesisHistory] = useState<AnamnesisHistoryItem[]>([])
   const [trainingNotes, setTrainingNotes] = useState<TrainingNoteItem[]>([])
   const [attendanceSummary, setAttendanceSummary] = useState<StudentAttendanceSummary | null>(null)
+  const [instructors, setInstructors] = useState<TeamUser[]>([])
   const [updatingAttendanceId, setUpdatingAttendanceId] = useState<string | null>(null)
   const [payments, setPayments] = useState<PaymentItem[]>([])
   const [updatingPaymentId, setUpdatingPaymentId] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<DetailTab>('assessment')
+
+  const [activeTab, setActiveTab] = useState<DetailTab>(() =>
+    resolveInitialTab(searchParams.get('tab'), isInstructor),
+  )
+  const [noteDraft, setNoteDraft] = useState<{
+    key: number
+    open: boolean
+    sessionDate?: string
+  }>(() => ({
+    key: 0,
+    open: searchParams.get('newNote') === '1',
+    sessionDate: searchParams.get('sessionDate') || undefined,
+  }))
+  const [sessionFormState, setSessionFormState] = useState<{ key: number; open: boolean }>(() => ({
+    key: 0,
+    open: !isInstructor && searchParams.get('newSession') === '1',
+  }))
+  const [paymentFormState, setPaymentFormState] = useState<{ key: number; open: boolean }>(() => ({
+    key: 0,
+    open: !isInstructor && searchParams.get('newPayment') === '1',
+  }))
+  const [showActivationNextSteps, setShowActivationNextSteps] = useState(false)
+
   const [loadedId, setLoadedId] = useState<string | null>(null)
   const loading = Boolean(id) && loadedId !== id
   const [error, setError] = useState<string | null>(null)
@@ -185,21 +258,27 @@ export function StudentDetailPage() {
             if (err instanceof ApiError && err.status === 401) throw err
             return [] as PaymentItem[]
           }),
+      isInstructor
+        ? Promise.resolve([])
+        : listTeamUsers().catch((err: unknown) => {
+            if (err instanceof ApiError && err.status === 401) throw err
+            return [] as TeamUser[]
+          }),
     ])
-      .then(([detail, history, notes, attendance, studentPayments]) => {
+      .then(([detail, history, notes, attendance, studentPayments, teamUsers]) => {
         if (cancelled) return
         setStudent(detail)
         setAnamnesisHistory(history)
         setTrainingNotes(sortTrainingNotes(notes))
         setAttendanceSummary(attendance)
         setPayments(studentPayments)
+        setInstructors(teamUsers)
         syncForms(detail)
         setError(null)
       })
       .catch((err: unknown) => {
         if (cancelled) return
         if (err instanceof ApiError && err.status === 401) {
-          // Logout e redirecionamento são feitos pelo SessionWatcher
           return
         }
         setError(err instanceof Error ? err.message : 'Erro ao carregar ficha do aluno.')
@@ -215,18 +294,87 @@ export function StudentDetailPage() {
     }
   }, [id, isInstructor, syncForms])
 
+  const nextScheduledSession = useMemo(() => {
+    if (!attendanceSummary) return null
+    const todayIso = getTodayIso()
+    return (
+      attendanceSummary.sessions
+        .filter((s) => s.status === 'SCHEDULED' && s.sessionDate >= todayIso)
+        .sort((a, b) => {
+          const byDate = a.sessionDate.localeCompare(b.sessionDate)
+          return byDate !== 0 ? byDate : a.startTime.localeCompare(b.startTime)
+        })[0] ?? null
+    )
+  }, [attendanceSummary])
+
+  const billingOverview = useMemo(() => {
+    const overdue = payments.filter((p) => p.overdue)
+    if (overdue.length > 0) {
+      const total = overdue.reduce((acc, p) => acc + p.amountCents, 0)
+      return {
+        dotClass: 'bg-mk-crimson',
+        label: `${overdue.length} em atraso`,
+        value: formatCurrencyBRL(total),
+        detail: `Venc. ${formatDateBR(overdue[0].dueDate)}`,
+      }
+    }
+    const pending = payments.filter((p) => p.status === 'PENDING')
+    if (pending.length > 0) {
+      const next = [...pending].sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0]
+      return {
+        dotClass: 'bg-mk-gold',
+        label: `${pending.length} pendente${pending.length > 1 ? 's' : ''}`,
+        value: formatCurrencyBRL(next.amountCents),
+        detail: `Próx. venc. ${formatDateBR(next.dueDate)}`,
+      }
+    }
+    if (payments.some((p) => p.status === 'PAID')) {
+      return {
+        dotClass: 'bg-mk-emerald',
+        label: 'Em dia',
+        value: formatCurrencyBRL(payments.find((p) => p.status === 'PAID')!.amountCents),
+        detail: 'Sem cobranças em aberto',
+      }
+    }
+    return {
+      dotClass: 'bg-mk-muted/60',
+      label: 'Sem cobranças',
+      value: '—',
+      detail: 'Nenhuma mensalidade lançada',
+    }
+  }, [payments])
+
   function showToast(msg: string) {
     setFeedback(msg)
     window.setTimeout(() => setFeedback(null), 3000)
   }
 
+  function handleOpenScheduleInline() {
+    setActiveTab('training')
+    setSessionFormState((prev) => ({ key: prev.key + 1, open: true }))
+  }
+
+  function handleOpenPaymentInline() {
+    setActiveTab('billing')
+    setPaymentFormState((prev) => ({ key: prev.key + 1, open: true }))
+  }
+
+  function handleOpenNoteForDate(sessionDate: string) {
+    setActiveTab('training')
+    setNoteDraft((prev) => ({ key: prev.key + 1, open: true, sessionDate }))
+  }
+
   async function handleStatusChange(nextStatus: StudentStatus) {
     if (!student || student.status === nextStatus) return
+    const previousStatus = student.status
     setUpdatingStatus(true)
     try {
       const updated = await updateStudentStatus(student.id, nextStatus)
       setStudent(updated)
       syncForms(updated)
+      if (previousStatus === 'NEW' && nextStatus === 'ACTIVE') {
+        setShowActivationNextSteps(true)
+      }
       showToast(`Status alterado para ${STATUS_LABELS[nextStatus]}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao atualizar status.')
@@ -277,6 +425,98 @@ export function StudentDetailPage() {
       throw err
     } finally {
       setCreatingReassessment(false)
+    }
+  }
+
+  async function handleCreateSession(payload: InlineCreateSessionPayload) {
+    if (!student) return
+    setError(null)
+    try {
+      await createTrainingSession({
+        studentId: student.id,
+        instructorId: payload.instructorId || null,
+        sessionDate: payload.sessionDate,
+        startTime: payload.startTime,
+        endTime: payload.endTime,
+        notes: payload.notes || null,
+      })
+      const refreshed = await fetchStudentAttendance(student.id)
+      setAttendanceSummary(refreshed)
+      showToast('Sessão agendada com sucesso')
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        return
+      }
+      setError(err instanceof Error ? err.message : 'Erro ao agendar sessão.')
+      throw err
+    }
+  }
+
+  async function handleCreatePayment(payload: Omit<CreatePaymentPayload, 'studentId'>) {
+    if (!student) return
+    setError(null)
+    try {
+      await createPayment({
+        studentId: student.id,
+        ...payload,
+      })
+      const refreshed = await fetchStudentPayments(student.id)
+      setPayments(refreshed)
+      showToast('Cobrança registrada com sucesso')
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        return
+      }
+      setError(err instanceof Error ? err.message : 'Erro ao registrar cobrança.')
+      throw err
+    }
+  }
+
+  async function handleMarkPaid(payment: PaymentItem, method: PaymentMethod) {
+    if (!student) return
+    setUpdatingPaymentId(payment.id)
+    setError(null)
+    try {
+      await markPaymentPaid(payment.id, { paymentMethod: method })
+      const refreshed = await fetchStudentPayments(student.id)
+      setPayments(refreshed)
+      showToast('Pagamento registrado')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao atualizar pagamento.')
+    } finally {
+      setUpdatingPaymentId(null)
+    }
+  }
+
+  async function handleReopenPayment(payment: PaymentItem) {
+    if (!student) return
+    setUpdatingPaymentId(payment.id)
+    setError(null)
+    try {
+      await reopenPayment(payment.id)
+      const refreshed = await fetchStudentPayments(student.id)
+      setPayments(refreshed)
+      showToast('Cobrança reaberta como pendente')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao reabrir cobrança.')
+    } finally {
+      setUpdatingPaymentId(null)
+    }
+  }
+
+  async function handleCancelPayment(payment: PaymentItem) {
+    if (!student) return
+    setUpdatingPaymentId(payment.id)
+    setError(null)
+    try {
+      await cancelPayment(payment.id)
+      const refreshed = await fetchStudentPayments(student.id)
+      setPayments(refreshed)
+      showToast('Cobrança cancelada')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao cancelar cobrança.')
+    } finally {
+      setUpdatingPaymentId(null)
     }
   }
 
@@ -406,18 +646,18 @@ export function StudentDetailPage() {
   function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, currentIndex: number) {
     let nextIndex: number | null = null
     if (e.key === 'ArrowRight') {
-      nextIndex = (currentIndex + 1) % DETAIL_TABS.length
+      nextIndex = (currentIndex + 1) % visibleTabs.length
     } else if (e.key === 'ArrowLeft') {
-      nextIndex = (currentIndex - 1 + DETAIL_TABS.length) % DETAIL_TABS.length
+      nextIndex = (currentIndex - 1 + visibleTabs.length) % visibleTabs.length
     } else if (e.key === 'Home') {
       nextIndex = 0
     } else if (e.key === 'End') {
-      nextIndex = DETAIL_TABS.length - 1
+      nextIndex = visibleTabs.length - 1
     }
 
     if (nextIndex === null) return
     e.preventDefault()
-    const nextTabId = DETAIL_TABS[nextIndex].id
+    const nextTabId = visibleTabs[nextIndex].id
     setActiveTab(nextTabId)
     document.getElementById(`tab-${nextTabId}`)?.focus()
   }
@@ -440,24 +680,24 @@ export function StudentDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-mk-alabaster text-mk-stone dark:bg-black dark:text-mk-stone-dark">
-        <Loader2 className="h-6 w-6 animate-spin text-mk-gold" />
-        <p className="mt-2 text-sm">Carregando dossiê...</p>
+      <div className="flex min-h-screen flex-col items-center justify-center bg-mk-paper text-mk-muted dark:bg-mk-dark-bg dark:text-mk-dark-muted">
+        <Loader2 className="h-5 w-5 animate-spin text-mk-gold" aria-hidden="true" />
+        <p className="mt-2.5 text-sm">Carregando dossiê...</p>
       </div>
     )
   }
 
   if (!student) {
     return (
-      <div className="min-h-screen bg-mk-alabaster px-4 py-12 text-center dark:bg-black">
-        <p className="text-sm text-rose-700 dark:text-rose-300">
+      <div className="min-h-screen bg-mk-paper px-4 py-12 text-center dark:bg-mk-dark-bg">
+        <p className="text-sm text-mk-crimson dark:text-rose-300">
           {error || 'Aluno não encontrado.'}
         </p>
         <Link
           to="/alunos"
-          className="mt-4 inline-flex items-center gap-1.5 rounded-[4px] bg-mk-gold px-4 py-2 text-xs font-bold uppercase tracking-wider text-black"
+          className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-mk-ink px-4 text-xs font-medium text-white dark:bg-mk-ivory dark:text-mk-ink"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Voltar para lista
         </Link>
       </div>
@@ -465,13 +705,16 @@ export function StudentDetailPage() {
   }
 
   const anamnesis = student.latestAnamnesis
-  const shortRegCode = `REG #MK-${student.id.slice(0, 6).toUpperCase()}`
+  const shortRegCode = `#MK-${student.id.slice(0, 6).toUpperCase()}`
+  const availabilityHint = anamnesis
+    ? `${anamnesis.weeklyAvailability ? `${anamnesis.weeklyAvailability} · ` : ''}${anamnesis.intendedWeeklyFrequency}x/semana`
+    : null
 
   return (
     <AppShell
       backTo={{ to: '/alunos', label: 'Alunos' }}
       breadcrumb="Alunos › Dossiê"
-      maxWidthClass="max-w-4xl"
+      maxWidthClass="max-w-5xl"
       headerActions={
         <>
           {!isInstructor && (
@@ -483,9 +726,9 @@ export function StudentDetailPage() {
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-mk-input bg-white px-3 text-xs font-medium text-mk-ink transition hover:bg-mk-surface disabled:opacity-60 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:hover:border-white/25"
             >
               {exportingPdf ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-mk-gold" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-mk-gold" aria-hidden="true" />
               ) : (
-                <FileDown className="h-3.5 w-3.5 text-mk-muted dark:text-mk-gold" />
+                <FileDown className="h-3.5 w-3.5 text-mk-muted dark:text-mk-gold" aria-hidden="true" />
               )}
               <span className="hidden sm:inline">PDF</span>
             </button>
@@ -516,9 +759,7 @@ export function StudentDetailPage() {
             <CheckCircle2 className="h-4 w-4 shrink-0 text-mk-gold" aria-hidden="true" />
             <span className="text-xs font-medium">{feedback}</span>
           </div>
-          <span className="font-mono text-[10px] tracking-widest text-mk-gold">
-            MK · SYNC
-          </span>
+          <span className="font-mono text-[10px] tracking-widest text-mk-gold">MK · SYNC</span>
         </div>
       )}
 
@@ -526,164 +767,305 @@ export function StudentDetailPage() {
         {error && (
           <div
             role="alert"
-            className="rounded-[4px] border border-rose-300 bg-rose-50 p-3.5 text-sm text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200"
+            className="rounded-lg border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-200"
           >
             {error}
           </div>
         )}
 
-        <section className="relative overflow-hidden rounded-[4px] bg-white p-5 shadow-[0_2px_12px_rgba(0,0,0,0.03)] dark:border dark:border-white/12 dark:bg-mk-charcoal">
-          <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-mk-gold via-mk-gold-text to-transparent" />
+        {/* Top Architectural Bento Row */}
+        <section className="grid gap-4 lg:grid-cols-12">
+          {/* Card 1: Identidade */}
+          <div
+            className={`rounded-xl border border-mk-rule border-l-2 border-l-mk-gold bg-white p-5 dark:border-mk-dark-rule dark:bg-mk-dark-surface ${
+              isInstructor ? 'lg:col-span-7' : 'lg:col-span-5'
+            }`}
+          >
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-mk-rule bg-mk-surface font-display text-sm font-medium text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory">
+                {getInitials(student.fullName)}
+              </div>
 
-          <div className="mb-2 flex items-start justify-between gap-3">
-            <div
-              className={`inline-flex items-center gap-1.5 rounded-[3px] px-2.5 py-0.5 ${
-                student.status === 'NEW'
-                  ? 'bg-[#FFF8E7] text-mk-gold-text dark:bg-mk-gold/15 dark:text-mk-gold'
-                  : student.status === 'ACTIVE'
-                    ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                    : 'bg-mk-alabaster text-mk-stone dark:bg-white/10 dark:text-mk-stone-dark'
-              }`}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  student.status === 'NEW'
-                    ? 'animate-pulse bg-mk-gold'
-                    : student.status === 'ACTIVE'
-                      ? 'bg-emerald-500'
-                      : 'bg-mk-stone'
-                }`}
-              />
-              <span className="text-[10px] font-bold uppercase tracking-[0.2em]">
-                {STATUS_LABELS[student.status]}
-              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-display text-xl font-medium tracking-tight text-mk-ink dark:text-mk-ivory">
+                    {student.fullName}
+                  </h2>
+                  <span className="rounded border border-mk-rule bg-mk-surface px-1.5 py-0.5 font-mono text-[10px] text-mk-muted dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted">
+                    {shortRegCode}
+                  </span>
+                </div>
+
+                <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-mk-muted dark:text-mk-dark-muted">
+                  <span>{student.age} anos</span>
+                  <span>·</span>
+                  <span>{GENDER_LABELS[student.gender]}</span>
+                  <span>·</span>
+                  <span className="font-mono text-mk-ink dark:text-mk-ivory">
+                    {formatPhone(student.phone)}
+                  </span>
+                </p>
+
+                {anamnesis && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-mk-rule bg-mk-paper px-2.5 py-0.5 text-[11px] font-medium text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory">
+                      <Dumbbell className="h-3 w-3 text-mk-gold" aria-hidden="true" />
+                      {anamnesis.primaryGoal === 'OTHER' && anamnesis.primaryGoalOther
+                        ? anamnesis.primaryGoalOther
+                        : PRIMARY_GOAL_LABELS[anamnesis.primaryGoal]}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full border border-mk-rule bg-mk-paper px-2.5 py-0.5 text-[11px] font-medium text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory">
+                      <Calendar className="h-3 w-3 text-mk-gold" aria-hidden="true" />
+                      {anamnesis.intendedWeeklyFrequency}x / semana
+                    </span>
+                  </div>
+                )}
+              </div>
             </div>
 
-            <span className="font-mono text-[10px] uppercase tracking-wider text-mk-stone dark:text-mk-stone-dark">
-              {shortRegCode}
-            </span>
-          </div>
-
-          <h2 className="mb-1 font-serif text-[26px] font-semibold leading-tight tracking-tight text-black dark:text-mk-ivory">
-            {student.fullName}
-          </h2>
-
-          <p className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-mk-stone dark:text-mk-stone-dark">
-            <span>
-              {student.age} anos ({formatDateBR(student.birthDate)})
-            </span>
-            <span className="text-mk-hairline dark:text-white/20">•</span>
-            <span>{GENDER_LABELS[student.gender]}</span>
-            <span className="text-mk-hairline dark:text-white/20">•</span>
-            <span className="font-medium text-black dark:text-mk-ivory">
-              {formatPhone(student.phone)}
-            </span>
-          </p>
-
-          {anamnesis && (
-            <div className="mb-5 flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-1.5 rounded-[3px] bg-mk-alabaster px-2.5 py-1 text-black dark:bg-white/8 dark:text-mk-ivory">
-                <Dumbbell className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" />
-                <span className="text-[11px] font-medium tracking-wide">
-                  {anamnesis.primaryGoal === 'OTHER' && anamnesis.primaryGoalOther
-                    ? anamnesis.primaryGoalOther
-                    : PRIMARY_GOAL_LABELS[anamnesis.primaryGoal]}
-                </span>
-              </div>
-              <div className="inline-flex items-center gap-1.5 rounded-[3px] bg-mk-alabaster px-2.5 py-1 text-black dark:bg-white/8 dark:text-mk-ivory">
-                <Calendar className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" />
-                <span className="text-[11px] font-medium tracking-wide">
-                  {anamnesis.intendedWeeklyFrequency}x / semana
-                </span>
-              </div>
-              <span className="ml-auto self-center text-[10px] uppercase tracking-widest text-mk-stone dark:text-mk-stone-dark">
-                CAD. {formatDateBR(student.createdAt)}
-              </span>
-            </div>
-          )}
-
-          {!isInstructor && (
-            <div className="-mx-5 -mb-5 bg-mk-alabaster/70 px-5 py-3 dark:bg-white/5">
-              <div className="mb-2 flex items-center justify-between">
-                <span
-                  id="student-status-label"
-                  className="text-[10px] font-bold uppercase tracking-[0.18em] text-mk-stone dark:text-mk-stone-dark"
+            {!isInstructor && (
+              <div className="mt-4 border-t border-mk-rule pt-3 dark:border-mk-dark-rule">
+                <div className="mb-2 flex items-center justify-between">
+                  <span
+                    id="student-status-label"
+                    className="text-[11px] font-medium text-mk-muted dark:text-mk-dark-muted"
+                  >
+                    Status Cadastral
+                  </span>
+                  <span className="font-mono text-[10px] text-mk-muted dark:text-mk-dark-muted">
+                    Atualizado {formatDateBR(student.updatedAt)}
+                  </span>
+                </div>
+                <div
+                  role="group"
+                  aria-labelledby="student-status-label"
+                  className="grid grid-cols-3 gap-1 rounded-lg border border-mk-rule bg-mk-surface/70 p-0.5 dark:border-mk-dark-rule dark:bg-mk-dark-elevated"
                 >
-                  Status Cadastral
-                </span>
-                <span className="text-[9px] font-medium uppercase tracking-wider text-mk-gold-text dark:text-mk-gold">
-                  Atualizado {formatDateBR(student.updatedAt)}
-                </span>
-              </div>
-              <div
-                role="group"
-                aria-labelledby="student-status-label"
-                className="grid grid-cols-3 gap-1 rounded-[4px] bg-white p-1 shadow-xs dark:bg-mk-elevated"
-              >
-                {(['NEW', 'ACTIVE', 'INACTIVE'] as StudentStatus[]).map((s) => {
-                  const isSelected = student.status === s
-                  return (
-                    <button
-                      key={s}
-                      type="button"
-                      aria-pressed={isSelected}
-                      disabled={updatingStatus}
-                      onClick={() => handleStatusChange(s)}
-                      className={`flex items-center justify-center gap-1.5 rounded-[3px] py-1.5 text-[11px] uppercase tracking-wider transition-all ${
-                        isSelected
-                          ? 'bg-black font-bold text-white shadow-xs dark:bg-mk-gold dark:text-black'
-                          : 'font-medium text-mk-stone hover:text-black dark:text-mk-stone-dark dark:hover:text-mk-ivory'
-                      }`}
-                    >
-                      {isSelected && (
+                  {(['NEW', 'ACTIVE', 'INACTIVE'] as StudentStatus[]).map((s) => {
+                    const isSelected = student.status === s
+                    return (
+                      <button
+                        key={s}
+                        type="button"
+                        aria-pressed={isSelected}
+                        disabled={updatingStatus}
+                        onClick={() => handleStatusChange(s)}
+                        className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs transition ${
+                          isSelected
+                            ? 'bg-white font-medium text-mk-ink dark:bg-mk-dark-surface dark:text-mk-ivory'
+                            : 'text-mk-muted hover:text-mk-ink dark:text-mk-dark-muted dark:hover:text-mk-ivory'
+                        }`}
+                      >
                         <span
                           className={`h-1.5 w-1.5 rounded-full ${
-                            s === 'INACTIVE' ? 'bg-mk-stone' : 'bg-mk-gold dark:bg-black'
+                            s === 'NEW'
+                              ? 'bg-mk-gold'
+                              : s === 'ACTIVE'
+                                ? 'bg-mk-emerald'
+                                : 'bg-mk-muted/60'
                           }`}
+                          aria-hidden="true"
                         />
-                      )}
-                      {STATUS_LABELS[s]}
-                    </button>
-                  )
-                })}
+                        {STATUS_LABELS[s]}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
+            )}
+          </div>
+
+          {/* Card 2: Frequência & agenda */}
+          <div
+            className={`flex flex-col justify-between rounded-xl border border-mk-rule bg-white p-5 dark:border-mk-dark-rule dark:bg-mk-dark-surface ${
+              isInstructor ? 'lg:col-span-5' : 'lg:col-span-4'
+            }`}
+          >
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-mk-muted dark:text-mk-dark-muted">
+                  Frequência &amp; agenda
+                </span>
+                {!isInstructor && (
+                  <button
+                    type="button"
+                    onClick={handleOpenScheduleInline}
+                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-mk-input bg-white px-2 text-[11px] font-medium text-mk-ink transition hover:bg-mk-surface dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+                  >
+                    <Plus className="h-3 w-3 text-mk-gold" aria-hidden="true" />
+                    Agendar
+                  </button>
+                )}
+              </div>
+
+              <div className="mt-3 flex items-baseline justify-between gap-2">
+                <span className="font-mono text-2xl font-medium text-mk-ink dark:text-mk-ivory">
+                  {attendanceSummary ? `${attendanceSummary.attendanceRatePercent.toFixed(0)}%` : '—'}
+                </span>
+                {attendanceSummary && (
+                  <span className="text-[11px] text-mk-muted dark:text-mk-dark-muted">
+                    {attendanceSummary.completedCount} presenças · {attendanceSummary.missedCount} faltas
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-mk-surface dark:bg-mk-dark-rule">
+                <div
+                  className="h-full rounded-full bg-mk-emerald transition-all"
+                  style={{
+                    width: `${Math.min(100, attendanceSummary?.attendanceRatePercent ?? 0)}%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('training')}
+              className="mt-4 flex items-center justify-between border-t border-mk-rule pt-3 text-left text-xs transition hover:opacity-80 dark:border-mk-dark-rule"
+            >
+              <span className="inline-flex items-center gap-1.5 text-mk-muted dark:text-mk-dark-muted">
+                <Calendar className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                {nextScheduledSession ? (
+                  <>
+                    Próxima:{' '}
+                    <span className="font-mono font-medium text-mk-ink dark:text-mk-ivory">
+                      {formatDateBR(nextScheduledSession.sessionDate)},{' '}
+                      {nextScheduledSession.startTime.slice(0, 5)}
+                    </span>
+                  </>
+                ) : (
+                  'Sem sessão futura agendada'
+                )}
+              </span>
+              <span className="text-mk-muted dark:text-mk-dark-muted">→</span>
+            </button>
+          </div>
+
+          {/* Card 3: Financeiro (ADMIN) */}
+          {!isInstructor && (
+            <div className="flex flex-col justify-between rounded-xl border border-mk-rule bg-white p-5 lg:col-span-3 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-mk-muted dark:text-mk-dark-muted">
+                    Financeiro
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-mk-ink dark:text-mk-ivory">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${billingOverview.dotClass}`}
+                      aria-hidden="true"
+                    />
+                    {billingOverview.label}
+                  </span>
+                </div>
+
+                <p className="mt-3 font-mono text-2xl font-medium text-mk-ink dark:text-mk-ivory">
+                  {billingOverview.value}
+                </p>
+                <p className="mt-0.5 text-xs text-mk-muted dark:text-mk-dark-muted">
+                  {billingOverview.detail}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('billing')}
+                className="mt-4 flex items-center justify-between border-t border-mk-rule pt-3 text-xs font-medium text-mk-ink transition hover:opacity-75 dark:border-mk-dark-rule dark:text-mk-ivory"
+              >
+                <span>Ver cobranças</span>
+                <span>→</span>
+              </button>
             </div>
           )}
         </section>
 
-        {anamnesis && anamnesis.healthAlerts.length > 0 && (
-          <section className="relative overflow-hidden rounded-[4px] bg-[#FFFDF5] p-4 shadow-[0_1px_8px_rgba(221,164,34,0.08)] dark:border dark:border-amber-700/40 dark:bg-amber-950/30">
-            <div className="absolute inset-y-0 left-0 w-[4px] bg-mk-gold" />
-            <div className="pl-2">
-              <div className="mb-2.5 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-mk-gold-text dark:text-mk-gold" />
-                  <h3 className="font-sans text-[11px] font-bold uppercase tracking-[0.18em] text-[#92400E] dark:text-amber-300">
-                    Alertas de Saúde e Lesões ({anamnesis.healthAlerts.length})
-                  </h3>
-                </div>
-                <span className="shrink-0 rounded-[3px] bg-[#FEF3C7] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#92400E] dark:bg-amber-900/60 dark:text-amber-200">
-                  Atenção Clínica
-                </span>
-              </div>
+        {/* Onboarding Banner (NEW -> ACTIVE) */}
+        {!isInstructor && showActivationNextSteps && (
+          <section
+            role="status"
+            className="flex flex-col justify-between gap-3 rounded-xl border border-mk-rule border-l-2 border-l-mk-gold bg-white p-4 sm:flex-row sm:items-center dark:border-mk-dark-rule dark:bg-mk-dark-surface"
+          >
+            <div>
+              <p className="text-sm font-medium text-mk-ink dark:text-mk-ivory">
+                Aluno ativado! Próximos passos recomendados
+              </p>
+              <p className="mt-0.5 text-xs text-mk-muted dark:text-mk-dark-muted">
+                {availabilityHint
+                  ? `Disponibilidade informada na anamnese: ${availabilityHint}.`
+                  : 'Organize a rotina de treinos e a primeira mensalidade direto da ficha.'}
+              </p>
+            </div>
 
-              <ul className="space-y-1.5">
-                {anamnesis.healthAlerts.map((alert, idx) => (
-                  <li key={idx} className="flex items-start gap-2">
-                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D97706] dark:bg-mk-gold" />
-                    <span className="text-xs font-semibold text-black dark:text-mk-ivory">
-                      {alert}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowActivationNextSteps(false)
+                  handleOpenScheduleInline()
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-mk-ink px-3 text-xs font-medium text-white transition hover:bg-mk-ink/90 dark:bg-mk-ivory dark:text-mk-ink"
+              >
+                <Calendar className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                Agendar primeira sessão
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowActivationNextSteps(false)
+                  handleOpenPaymentInline()
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-mk-input bg-white px-3 text-xs font-medium text-mk-ink transition hover:bg-mk-surface dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+              >
+                <CircleDollarSign className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                Lançar mensalidade
+              </button>
+              <button
+                type="button"
+                aria-label="Dispensar próximos passos"
+                onClick={() => setShowActivationNextSteps(false)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-mk-muted hover:text-mk-ink dark:text-mk-dark-muted dark:hover:text-mk-ivory"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
             </div>
           </section>
         )}
 
-        <nav aria-label="Abas do dossiê" className="-mx-4 overflow-x-auto px-4 py-1">
-          <div role="tablist" aria-label="Seções do dossiê" className="flex min-w-max items-center gap-2">
-            {DETAIL_TABS.map(({ id: tabId, label, Icon }, index) => {
+        {/* Calm Clinical Alert Strip */}
+        {anamnesis && anamnesis.healthAlerts.length > 0 && (
+          <section className="rounded-xl border border-mk-rule border-l-2 border-l-mk-amber bg-white p-4 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-mk-amber" aria-hidden="true" />
+                <h3 className="text-xs font-semibold text-mk-ink dark:text-mk-ivory">
+                  Alertas de Saúde e Lesões ({anamnesis.healthAlerts.length})
+                </h3>
+              </div>
+              <span className="text-[11px] font-medium text-mk-amber dark:text-amber-300">
+                Atenção clínica
+              </span>
+            </div>
+
+            <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-6">
+              {anamnesis.healthAlerts.map((alert, idx) => (
+                <li
+                  key={idx}
+                  className="list-disc text-xs font-medium text-mk-ink dark:text-mk-ivory"
+                >
+                  {alert}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {/* Clean Architectural Underline Tabs */}
+        <nav
+          aria-label="Abas do dossiê"
+          className="-mx-4 overflow-x-auto border-b border-mk-rule px-4 sm:mx-0 sm:px-0 dark:border-mk-dark-rule"
+        >
+          <div role="tablist" aria-label="Seções do dossiê" className="flex min-w-max items-center gap-5">
+            {visibleTabs.map(({ id: tabId, label, Icon }, index) => {
               const active = activeTab === tabId
               return (
                 <button
@@ -696,16 +1078,16 @@ export function StudentDetailPage() {
                   tabIndex={active ? 0 : -1}
                   onClick={() => setActiveTab(tabId)}
                   onKeyDown={(e) => handleTabKeyDown(e, index)}
-                  className={`flex items-center gap-1.5 rounded-[3px] px-3.5 py-2 text-[11px] uppercase tracking-wider transition-all ${
+                  className={`-mb-[1px] inline-flex items-center gap-1.5 border-b-2 py-2.5 text-xs transition ${
                     active
-                      ? 'bg-black font-semibold text-white shadow-xs dark:bg-mk-gold dark:text-black'
-                      : 'bg-white font-medium text-mk-stone shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:text-black dark:border dark:border-white/10 dark:bg-mk-charcoal dark:text-mk-stone-dark dark:hover:text-mk-ivory'
+                      ? 'border-mk-gold font-medium text-mk-ink dark:text-mk-ivory'
+                      : 'border-transparent font-normal text-mk-muted hover:text-mk-ink dark:text-mk-dark-muted dark:hover:text-mk-ivory'
                   }`}
                 >
                   <Icon
                     aria-hidden="true"
                     className={`h-3.5 w-3.5 ${
-                      active ? 'text-mk-gold dark:text-black' : 'text-mk-stone dark:text-mk-stone-dark'
+                      active ? 'text-mk-gold' : 'text-mk-muted dark:text-mk-dark-muted'
                     }`}
                   />
                   <span>{label}</span>
@@ -745,9 +1127,16 @@ export function StudentDetailPage() {
           {activeTab === 'training' && (
             <>
               <StudentAttendanceSection
+                key={`attendance-${sessionFormState.key}`}
                 studentId={student.id}
                 summary={attendanceSummary}
                 updatingSessionId={updatingAttendanceId}
+                instructors={instructors}
+                availabilityHint={availabilityHint}
+                readOnly={isInstructor}
+                initialOpenForm={sessionFormState.open}
+                onCreateSession={handleCreateSession}
+                onOpenNoteForDate={handleOpenNoteForDate}
                 onUpdateAttendance={async (
                   session: TrainingSessionItem,
                   nextStatus: TrainingSessionStatus,
@@ -768,6 +1157,7 @@ export function StudentDetailPage() {
                 }}
               />
               <TrainingNotesTab
+                key={`notes-${noteDraft.key}`}
                 notes={trainingNotes}
                 onCreateNote={handleCreateTrainingNote}
                 onUpdateNote={handleUpdateTrainingNote}
@@ -775,8 +1165,26 @@ export function StudentDetailPage() {
                 submitting={savingTrainingNote}
                 deletingId={deletingTrainingNoteId}
                 allowDelete={!isInstructor}
+                initialOpenForm={noteDraft.open}
+                initialSessionDate={noteDraft.sessionDate}
               />
             </>
+          )}
+
+          {activeTab === 'billing' && !isInstructor && (
+            <StudentBillingSection
+              key={`billing-${paymentFormState.key}`}
+              studentId={student.id}
+              studentName={student.fullName}
+              studentPhone={student.phone}
+              payments={payments}
+              updatingPaymentId={updatingPaymentId}
+              initialOpenForm={paymentFormState.open}
+              onCreatePayment={handleCreatePayment}
+              onMarkPaid={handleMarkPaid}
+              onReopenPayment={handleReopenPayment}
+              onCancelPayment={handleCancelPayment}
+            />
           )}
 
           {activeTab === 'medical' && anamnesis && <MedicalTab anamnesis={anamnesis} />}
@@ -784,44 +1192,18 @@ export function StudentDetailPage() {
           {activeTab === 'activity' && anamnesis && <ActivityTab anamnesis={anamnesis} />}
 
           {activeTab === 'personal' && studentForm && (
-            <>
-              <PersonalTab
-                student={student}
-                studentForm={studentForm}
-                editing={editingStudent}
-                saving={savingStudent}
-                deleting={deleting}
-                onToggleEdit={() => setEditingStudent((prev) => !prev)}
-                onChange={setStudentForm}
-                onSubmit={handleSaveStudent}
-                onDelete={handleDelete}
-                readOnly={isInstructor}
-              />
-              {!isInstructor && (
-                <StudentBillingSection
-                  studentId={student.id}
-                  payments={payments}
-                  updatingPaymentId={updatingPaymentId}
-                  onMarkPaidPix={async (payment) => {
-                    setUpdatingPaymentId(payment.id)
-                    try {
-                      await markPaymentPaid(payment.id, { paymentMethod: 'PIX' })
-                      const refreshed = await fetchStudentPayments(student.id)
-                      setPayments(refreshed)
-                      showToast('Pagamento registrado')
-                    } catch (err) {
-                      setError(
-                        err instanceof Error
-                          ? err.message
-                          : 'Erro ao atualizar pagamento.',
-                      )
-                    } finally {
-                      setUpdatingPaymentId(null)
-                    }
-                  }}
-                />
-              )}
-            </>
+            <PersonalTab
+              student={student}
+              studentForm={studentForm}
+              editing={editingStudent}
+              saving={savingStudent}
+              deleting={deleting}
+              onToggleEdit={() => setEditingStudent((prev) => !prev)}
+              onChange={setStudentForm}
+              onSubmit={handleSaveStudent}
+              onDelete={handleDelete}
+              readOnly={isInstructor}
+            />
           )}
 
           {activeTab === 'consent' && anamnesis && (
@@ -835,37 +1217,29 @@ export function StudentDetailPage() {
         </div>
 
         {anamnesis && (
-          <section className="flex items-center justify-between rounded-[4px] bg-white p-4 shadow-[0_1px_6px_rgba(0,0,0,0.03)] dark:border dark:border-white/10 dark:bg-mk-charcoal">
+          <section className="flex items-center justify-between rounded-xl border border-mk-rule bg-white px-5 py-3.5 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-mk-alabaster text-mk-gold-text dark:bg-mk-elevated dark:text-mk-gold">
-                <ShieldCheck className="h-4 w-4" />
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-mk-rule bg-mk-surface text-mk-muted dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-gold">
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               </div>
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-black dark:text-mk-ivory">
-                  Última Atualização da Ficha
+                <p className="text-xs font-medium text-mk-ink dark:text-mk-ivory">
+                  Última atualização da ficha
                 </p>
-                <p className="text-[10px] text-mk-stone dark:text-mk-stone-dark">
+                <p className="text-[11px] text-mk-muted dark:text-mk-dark-muted">
                   Sincronizada com a anamnese MK STUDIO
                 </p>
               </div>
             </div>
-            <span className="rounded-[3px] bg-mk-alabaster px-2 py-1 font-mono text-[10px] text-mk-stone dark:bg-mk-elevated dark:text-mk-stone-dark">
+            <span className="rounded border border-mk-rule bg-mk-surface px-2 py-0.5 font-mono text-[10px] text-mk-muted dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted">
               {formatDateTimeBR(anamnesis.updatedAt)}
             </span>
           </section>
         )}
 
-        <footer className="space-y-1.5 pb-2 pt-4 text-center">
-          <div className="flex items-center justify-center gap-2 text-mk-gold-text/60 dark:text-mk-gold/60">
-            <span className="h-px w-6 bg-mk-gold/40" />
-            <Sparkles className="h-3 w-3" />
-            <span className="h-px w-6 bg-mk-gold/40" />
-          </div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-black dark:text-mk-ivory">
-            MK STUDIO • Protocolo Privativo • Piracaia — SP
-          </p>
-          <p className="text-[9px] uppercase tracking-[0.18em] text-mk-stone dark:text-mk-stone-dark">
-            Sistema Exclusivo de Gestão e Condicionamento Individualizado
+        <footer className="pb-2 pt-3 text-center">
+          <p className="font-mono text-[10px] tracking-[0.12em] text-mk-muted dark:text-mk-dark-muted">
+            MK STUDIO · Piracaia — SP
           </p>
         </footer>
       </div>

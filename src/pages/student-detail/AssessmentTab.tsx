@@ -30,7 +30,7 @@ export function AssessmentTab({
   const notesLength = assessmentForm.professionalNotes?.length ?? 0
 
   return (
-    <section className="space-y-5 rounded-[4px] bg-white p-5 shadow-[0_2px_14px_rgba(0,0,0,0.04)] dark:border dark:border-white/12 dark:bg-mk-charcoal">
+    <section className="space-y-5 rounded-xl border border-mk-rule bg-white p-5 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between">
           <span className="text-[9px] font-bold uppercase tracking-[0.25em] text-mk-gold-text dark:text-mk-gold">
@@ -283,7 +283,7 @@ export function AssessmentTab({
             <button
               type="submit"
               disabled={saving}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-[4px] bg-mk-gold text-xs font-bold uppercase tracking-[0.2em] text-black shadow-xs transition-all hover:bg-mk-gold-hover active:scale-[0.99] disabled:opacity-60"
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-mk-ink text-sm font-medium text-white transition hover:bg-mk-ink/90 disabled:opacity-60 dark:bg-mk-ivory dark:text-mk-ink dark:hover:bg-white"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
               <span>{saving ? 'Salvando...' : 'Salvar Avaliação'}</span>
