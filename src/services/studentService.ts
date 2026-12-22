@@ -13,6 +13,7 @@ import type {
   TrainingNoteItem,
   TrainingNotePayload,
   UpdateAssessmentPayload,
+  UpdateStudentBillingPlanPayload,
   UpdateStudentPayload,
 } from '../types/anamnesis'
 
@@ -112,6 +113,20 @@ export function updateStudentStatus(id: string, status: StudentStatus): Promise<
     {
       method: 'PATCH',
       body: JSON.stringify({ status }),
+    },
+    true,
+  )
+}
+
+export function updateStudentBillingPlan(
+  id: string,
+  payload: UpdateStudentBillingPlanPayload,
+): Promise<StudentDetail> {
+  return apiRequest<StudentDetail>(
+    `/admin/students/${id}/billing-plan`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
     },
     true,
   )

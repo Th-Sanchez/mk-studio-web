@@ -323,4 +323,85 @@ describe('BillingPage', () => {
       /^Mensalidade /i,
     )
   })
+
+  it('exibe prévia (dryRun) e gera mensalidades do mês em lote', async () => {
+    const generatedPayment = makePayment({
+      id: 'pay-batch-1',
+      studentId: 'student-1',
+      studentFullName: 'Maria Silva',
+      description: 'Plano 3x — Dezembro/2026',
+      amountCents: 38000,
+      overdue: false,
+    })
+
+    vi.spyOn(billingService, 'fetchMonthlyBilling')
+      .mockResolvedValueOnce(makeSummary([]))
+      .mockResolvedValueOnce(makeSummary([generatedPayment]))
+
+    const generateSpy = vi
+      .spyOn(billingService, 'generateMonthlyBilling')
+      .mockResolvedValueOnce({
+        referenceMonth: '2026-12',
+        dryRun: true,
+        eligibleCount: 1,
+        generatedCount: 0,
+        alreadyBilledCount: 0,
+        missingPlanCount: 1,
+        totalAmountCents: 38000,
+        candidates: [
+          {
+            studentId: 'student-1',
+            studentFullName: 'Maria Silva',
+            planName: 'Plano 3x',
+            amountCents: 38000,
+            dueDate: '2026-12-10',
+          },
+        ],
+        generatedPayments: [],
+      })
+      .mockResolvedValueOnce({
+        referenceMonth: '2026-12',
+        dryRun: false,
+        eligibleCount: 1,
+        generatedCount: 1,
+        alreadyBilledCount: 0,
+        missingPlanCount: 1,
+        totalAmountCents: 38000,
+        candidates: [],
+        generatedPayments: [generatedPayment],
+      })
+
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/financeiro']}>
+        <Routes>
+          <Route path="/financeiro" element={<BillingPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await user.click(await screen.findByRole('button', { name: /gerar mensalidades do mês/i }))
+
+    const preview = await screen.findByRole('region', {
+      name: /prévia da geração de mensalidades/i,
+    })
+    expect(preview).toHaveTextContent('Maria Silva')
+    expect(preview).toHaveTextContent('Plano 3x')
+    expect(preview).toHaveTextContent(/380,00/)
+
+    await user.click(screen.getByRole('button', { name: /confirmar geração \(1\)/i }))
+
+    await waitFor(() => {
+      expect(generateSpy).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ dryRun: true }),
+      )
+      expect(generateSpy).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ dryRun: false }),
+      )
+      expect(screen.getByRole('status')).toHaveTextContent(/1 mensalidade gerada/i)
+      expect(screen.getByText(/—\s*Plano 3x — Dezembro\/2026/)).toBeInTheDocument()
+    })
+  })
 })

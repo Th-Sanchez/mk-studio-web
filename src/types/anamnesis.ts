@@ -174,6 +174,9 @@ export interface StudentListItem {
   healthAlerts: string[]
   status: StudentStatus
   createdAt: string
+  planName?: string | null
+  monthlyFeeCents?: number | null
+  billingDueDay?: number | null
 }
 
 export interface PagedResponse<T> {
@@ -197,6 +200,9 @@ export interface StudentDetail {
   status: StudentStatus
   createdAt: string
   updatedAt: string
+  planName?: string | null
+  monthlyFeeCents?: number | null
+  billingDueDay?: number | null
   latestAnamnesis: {
     id: string
     medicalHistory: MedicalHistory
@@ -224,6 +230,12 @@ export interface StudentDetail {
     createdAt: string
     updatedAt: string
   } | null
+}
+
+export interface UpdateStudentBillingPlanPayload {
+  planName: string | null
+  monthlyFeeCents: number | null
+  billingDueDay: number | null
 }
 
 export interface UpdateStudentPayload {

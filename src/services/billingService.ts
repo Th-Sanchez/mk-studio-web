@@ -74,6 +74,31 @@ export interface MarkPaymentPaidPayload {
   notes?: string | null
 }
 
+export interface GenerateMonthlyBillingPayload {
+  referenceMonth?: string
+  dryRun?: boolean
+}
+
+export interface MonthlyBillingCandidate {
+  studentId: string
+  studentFullName: string
+  planName: string
+  amountCents: number
+  dueDate: string
+}
+
+export interface GenerateMonthlyBillingResponse {
+  referenceMonth: string
+  dryRun: boolean
+  eligibleCount: number
+  generatedCount: number
+  alreadyBilledCount: number
+  missingPlanCount: number
+  totalAmountCents: number
+  candidates: MonthlyBillingCandidate[]
+  generatedPayments: PaymentItem[]
+}
+
 export function formatCurrencyBRL(cents: number): string {
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',
@@ -120,6 +145,19 @@ export function fetchStudentPayments(studentId: string): Promise<PaymentItem[]> 
 export function createPayment(payload: CreatePaymentPayload): Promise<PaymentItem> {
   return apiRequest<PaymentItem>(
     '/admin/payments',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    true,
+  )
+}
+
+export function generateMonthlyBilling(
+  payload: GenerateMonthlyBillingPayload = {},
+): Promise<GenerateMonthlyBillingResponse> {
+  return apiRequest<GenerateMonthlyBillingResponse>(
+    '/admin/payments/generate-monthly',
     {
       method: 'POST',
       body: JSON.stringify(payload),

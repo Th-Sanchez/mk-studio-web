@@ -10,6 +10,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Sparkles,
   Trash2,
   UserPlus,
   X,
@@ -25,9 +26,11 @@ import {
   deletePayment,
   fetchMonthlyBilling,
   formatCurrencyBRL,
+  generateMonthlyBilling,
   markPaymentPaid,
   parseCurrencyToCents,
   reopenPayment,
+  type GenerateMonthlyBillingResponse,
   type MonthlyBillingSummary,
   type PaymentFilterStatus,
   type PaymentItem,
@@ -103,6 +106,9 @@ export function BillingPage() {
   const [methodById, setMethodById] = useState<Record<string, PaymentMethod>>({})
   const [busyPaymentId, setBusyPaymentId] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [batchPreview, setBatchPreview] = useState<GenerateMonthlyBillingResponse | null>(null)
+  const [previewingBatch, setPreviewingBatch] = useState(false)
+  const [generatingBatch, setGeneratingBatch] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -193,10 +199,55 @@ export function BillingPage() {
 
   function handlePrefillPayment(student: StudentListItem) {
     setSelectedStudentId(student.id)
-    setDescription(`Mensalidade ${formatMonthLabel(referenceMonth)}`)
-    setDueDate(getDefaultDueDate(referenceMonth))
+    const monthLabel = formatMonthLabel(referenceMonth)
+    if (student.monthlyFeeCents && student.billingDueDay) {
+      setDescription(`${student.planName || 'Plano Mensal'} — ${monthLabel}`)
+      setAmountInput((student.monthlyFeeCents / 100).toFixed(2).replace('.', ','))
+      setDueDate(`${referenceMonth}-${String(student.billingDueDay).padStart(2, '0')}`)
+    } else {
+      setDescription(`Mensalidade ${monthLabel}`)
+      setDueDate(getDefaultDueDate(referenceMonth))
+    }
     setErrorMessage(null)
     setShowCreateForm(true)
+  }
+
+  async function handlePreviewMonthlyBatch() {
+    setPreviewingBatch(true)
+    setErrorMessage(null)
+    setFeedbackMessage(null)
+    try {
+      const preview = await generateMonthlyBilling({ referenceMonth, dryRun: true })
+      setBatchPreview(preview)
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível gerar a prévia das mensalidades.',
+      )
+    } finally {
+      setPreviewingBatch(false)
+    }
+  }
+
+  async function handleConfirmMonthlyBatch() {
+    setGeneratingBatch(true)
+    setErrorMessage(null)
+    setFeedbackMessage(null)
+    try {
+      const result = await generateMonthlyBilling({ referenceMonth, dryRun: false })
+      setBatchPreview(null)
+      setFeedbackMessage(
+        `${result.generatedCount} ${result.generatedCount === 1 ? 'mensalidade gerada' : 'mensalidades geradas'} para ${formatMonthLabel(referenceMonth)}.`,
+      )
+      setReloadKey((k) => k + 1)
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Não foi possível gerar as mensalidades do mês.',
+      )
+    } finally {
+      setGeneratingBatch(false)
+    }
   }
 
   function clearStudentFilter() {
@@ -316,22 +367,33 @@ export function BillingPage() {
       title="Controle de pagamentos"
       subtitle="Mensalidades, cobranças em atraso e baixas do mês."
       headerActions={
-        <button
-          type="button"
-          aria-expanded={showCreateForm}
-          onClick={() => {
-            setDueDate(getDefaultDueDate(referenceMonth))
-            setShowCreateForm((prev) => !prev)
-          }}
-          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-mk-ink px-3.5 text-xs font-medium text-white transition hover:bg-mk-ink/90 dark:bg-mk-ivory dark:text-mk-ink dark:hover:bg-white"
-        >
-          {showCreateForm ? (
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <Plus className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
-          )}
-          <span>{showCreateForm ? 'Fechar formulário' : 'Nova cobrança'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={previewingBatch || generatingBatch}
+            onClick={() => void handlePreviewMonthlyBatch()}
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-mk-rule bg-white px-3 text-xs font-medium text-mk-ink transition hover:border-mk-ink disabled:opacity-50 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+            <span>{previewingBatch ? 'Calculando...' : 'Gerar mensalidades do mês'}</span>
+          </button>
+          <button
+            type="button"
+            aria-expanded={showCreateForm}
+            onClick={() => {
+              setDueDate(getDefaultDueDate(referenceMonth))
+              setShowCreateForm((prev) => !prev)
+            }}
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-mk-ink px-3.5 text-xs font-medium text-white transition hover:bg-mk-ink/90 dark:bg-mk-ivory dark:text-mk-ink dark:hover:bg-white"
+          >
+            {showCreateForm ? (
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Plus className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+            )}
+            <span>{showCreateForm ? 'Fechar formulário' : 'Nova cobrança'}</span>
+          </button>
+        </div>
       }
     >
       <div className="space-y-4">
@@ -367,6 +429,125 @@ export function BillingPage() {
           >
             {feedbackMessage}
           </div>
+        )}
+
+        {batchPreview && (
+          <section
+            aria-label="Prévia da geração de mensalidades"
+            className="rounded-xl border border-mk-gold/40 bg-white p-5 dark:border-mk-gold/30 dark:bg-mk-dark-surface"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mk-rule pb-3 dark:border-mk-dark-rule">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-mk-gold" aria-hidden="true" />
+                <h3 className="font-display text-base font-medium text-mk-ink dark:text-mk-ivory">
+                  Prévia — {formatMonthLabel(batchPreview.referenceMonth)}
+                </h3>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar prévia"
+                onClick={() => setBatchPreview(null)}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-mk-rule text-mk-muted hover:text-mk-ink dark:border-mk-dark-rule dark:text-mk-dark-muted"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <div className="rounded-lg border border-mk-rule bg-mk-paper p-3 dark:border-mk-dark-rule dark:bg-mk-dark-elevated">
+                <p className="text-[11px] text-mk-muted dark:text-mk-dark-muted">Elegíveis</p>
+                <p className="mt-0.5 font-mono text-lg font-medium text-mk-ink dark:text-mk-ivory">
+                  {batchPreview.eligibleCount}
+                </p>
+              </div>
+              <div className="rounded-lg border border-mk-rule bg-mk-paper p-3 dark:border-mk-dark-rule dark:bg-mk-dark-elevated">
+                <p className="text-[11px] text-mk-muted dark:text-mk-dark-muted">Total previsto</p>
+                <p className="mt-0.5 font-mono text-lg font-medium text-mk-ink dark:text-mk-ivory">
+                  {formatCurrencyBRL(batchPreview.totalAmountCents)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-mk-rule bg-mk-paper p-3 dark:border-mk-dark-rule dark:bg-mk-dark-elevated">
+                <p className="text-[11px] text-mk-muted dark:text-mk-dark-muted">Já cobrados</p>
+                <p className="mt-0.5 font-mono text-lg font-medium text-mk-emerald">
+                  {batchPreview.alreadyBilledCount}
+                </p>
+              </div>
+              <div className="rounded-lg border border-mk-rule bg-mk-paper p-3 dark:border-mk-dark-rule dark:bg-mk-dark-elevated">
+                <p className="text-[11px] text-mk-muted dark:text-mk-dark-muted">
+                  Sem plano configurado
+                </p>
+                <p className="mt-0.5 font-mono text-lg font-medium text-mk-muted dark:text-mk-dark-muted">
+                  {batchPreview.missingPlanCount}
+                </p>
+              </div>
+            </div>
+
+            {batchPreview.candidates.length > 0 ? (
+              <>
+                <ul className="mt-3 divide-y divide-mk-rule dark:divide-mk-dark-rule">
+                  {batchPreview.candidates.map((candidate) => (
+                    <li
+                      key={candidate.studentId}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
+                    >
+                      <div>
+                        <Link
+                          to={`/alunos/${candidate.studentId}?tab=billing`}
+                          className="font-medium text-mk-ink hover:text-mk-gold-text dark:text-mk-ivory dark:hover:text-mk-gold"
+                        >
+                          {candidate.studentFullName}
+                        </Link>
+                        <span className="ml-2 text-mk-muted dark:text-mk-dark-muted">
+                          {candidate.planName} · Venc.{' '}
+                          <span className="font-mono">{formatDateBR(candidate.dueDate)}</span>
+                        </span>
+                      </div>
+                      <span className="font-mono font-medium text-mk-ink dark:text-mk-ivory">
+                        {formatCurrencyBRL(candidate.amountCents)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="mt-4 flex items-center justify-end gap-2 border-t border-mk-rule pt-3 dark:border-mk-dark-rule">
+                  <button
+                    type="button"
+                    onClick={() => setBatchPreview(null)}
+                    className="inline-flex h-9 items-center rounded-lg border border-mk-rule bg-white px-3.5 text-xs font-medium text-mk-muted hover:text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted"
+                  >
+                    Fechar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={generatingBatch}
+                    onClick={() => void handleConfirmMonthlyBatch()}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-mk-ink px-4 text-xs font-medium text-white transition hover:bg-mk-ink/90 disabled:opacity-50 dark:bg-mk-ivory dark:text-mk-ink"
+                  >
+                    <Check className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                    <span>
+                      {generatingBatch
+                        ? 'Gerando...'
+                        : `Confirmar geração (${batchPreview.eligibleCount})`}
+                    </span>
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-mk-surface/50 px-3.5 py-3 text-xs text-mk-muted dark:bg-mk-dark-elevated/60 dark:text-mk-dark-muted">
+                <span>
+                  Nenhuma mensalidade pendente para geração neste mês. Configure o plano mensal no
+                  dossiê dos alunos ativos que ainda não possuem plano.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setBatchPreview(null)}
+                  className="font-medium text-mk-ink hover:underline dark:text-mk-ivory"
+                >
+                  Fechar
+                </button>
+              </div>
+            )}
+          </section>
         )}
 
         {showCreateForm && (
@@ -559,11 +740,16 @@ export function BillingPage() {
                     >
                       {student.fullName}
                     </Link>
-                    {student.intendedWeeklyFrequency && (
+                    {student.monthlyFeeCents && student.billingDueDay ? (
+                      <p className="font-mono text-[11px] text-mk-muted dark:text-mk-dark-muted">
+                        {student.planName || 'Plano Mensal'} ·{' '}
+                        {formatCurrencyBRL(student.monthlyFeeCents)} · dia {student.billingDueDay}
+                      </p>
+                    ) : student.intendedWeeklyFrequency ? (
                       <p className="font-mono text-[11px] text-mk-muted dark:text-mk-dark-muted">
                         {student.intendedWeeklyFrequency}x/semana
                       </p>
-                    )}
+                    ) : null}
                   </div>
                   <button
                     type="button"

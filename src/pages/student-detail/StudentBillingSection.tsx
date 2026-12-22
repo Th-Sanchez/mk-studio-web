@@ -5,8 +5,10 @@ import {
   CheckCircle2,
   CircleDollarSign,
   MessageCircle,
+  Pencil,
   Plus,
   RotateCcw,
+  Trash2,
   X,
 } from 'lucide-react'
 import {
@@ -18,6 +20,7 @@ import {
   type PaymentItem,
   type PaymentMethod,
 } from '../../services/billingService'
+import type { UpdateStudentBillingPlanPayload } from '../../types/anamnesis'
 import { buildWhatsAppUrl, formatDateBR } from '../../utils/formatters'
 import { INPUT_CLASS, LABEL_CLASS } from './constants'
 
@@ -26,24 +29,39 @@ interface StudentBillingSectionProps {
   studentName: string
   studentPhone: string
   payments: PaymentItem[]
+  planName?: string | null
+  monthlyFeeCents?: number | null
+  billingDueDay?: number | null
   updatingPaymentId: string | null
   initialOpenForm?: boolean
+  initialOpenPlanForm?: boolean
   onCreatePayment: (payload: Omit<CreatePaymentPayload, 'studentId'>) => Promise<void>
   onMarkPaid: (payment: PaymentItem, method: PaymentMethod) => Promise<void>
   onReopenPayment?: (payment: PaymentItem) => Promise<void>
   onCancelPayment?: (payment: PaymentItem) => Promise<void>
+  onSaveBillingPlan?: (payload: UpdateStudentBillingPlanPayload) => Promise<void>
 }
 
-function getDefaultMonthInfo(): { referenceMonth: string; label: string; dueDate: string } {
+function formatCentsToInput(cents: number | null | undefined): string {
+  if (!cents || cents <= 0) return ''
+  return (cents / 100).toFixed(2).replace('.', ',')
+}
+
+function getDefaultMonthInfo(dueDay?: number | null): {
+  referenceMonth: string
+  label: string
+  dueDate: string
+} {
   const now = new Date()
   const year = now.getFullYear()
   const month = String(now.getMonth() + 1).padStart(2, '0')
   const monthName = new Intl.DateTimeFormat('pt-BR', { month: 'long' }).format(now)
   const referenceMonth = `${year}-${month}`
+  const safeDay = dueDay && dueDay >= 1 && dueDay <= 28 ? String(dueDay).padStart(2, '0') : '10'
   return {
     referenceMonth,
     label: monthName.charAt(0).toUpperCase() + monthName.slice(1),
-    dueDate: `${referenceMonth}-10`,
+    dueDate: `${referenceMonth}-${safeDay}`,
   }
 }
 
@@ -52,22 +70,114 @@ export function StudentBillingSection({
   studentName,
   studentPhone,
   payments,
+  planName,
+  monthlyFeeCents,
+  billingDueDay,
   updatingPaymentId,
   initialOpenForm = false,
+  initialOpenPlanForm = false,
   onCreatePayment,
   onMarkPaid,
   onReopenPayment,
   onCancelPayment,
+  onSaveBillingPlan,
 }: StudentBillingSectionProps) {
-  const monthDefaults = useMemo(() => getDefaultMonthInfo(), [])
+  const hasPlan = Boolean(monthlyFeeCents && billingDueDay)
+  const monthDefaults = useMemo(() => getDefaultMonthInfo(billingDueDay), [billingDueDay])
   const [showForm, setShowForm] = useState(() => initialOpenForm)
-  const [description, setDescription] = useState(`Mensalidade ${monthDefaults.label}`)
-  const [amountInput, setAmountInput] = useState('')
+  const [description, setDescription] = useState(() =>
+    hasPlan
+      ? `${planName || 'Plano Mensal'} — ${monthDefaults.label}`
+      : `Mensalidade ${monthDefaults.label}`,
+  )
+  const [amountInput, setAmountInput] = useState(() => formatCentsToInput(monthlyFeeCents))
   const [dueDate, setDueDate] = useState(monthDefaults.dueDate)
   const [notes, setNotes] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [methodById, setMethodById] = useState<Record<string, PaymentMethod>>({})
+
+  const [showPlanForm, setShowPlanForm] = useState(
+    () => Boolean(onSaveBillingPlan) && initialOpenPlanForm,
+  )
+  const [planNameInput, setPlanNameInput] = useState(() => planName || '')
+  const [planAmountInput, setPlanAmountInput] = useState(() => formatCentsToInput(monthlyFeeCents))
+  const [planDueDayInput, setPlanDueDayInput] = useState(() =>
+    billingDueDay ? String(billingDueDay) : '10',
+  )
+  const [planError, setPlanError] = useState<string | null>(null)
+  const [savingPlan, setSavingPlan] = useState(false)
+
+  function handleToggleCreateForm() {
+    if (!showForm) {
+      setDescription(
+        hasPlan
+          ? `${planName || 'Plano Mensal'} — ${monthDefaults.label}`
+          : `Mensalidade ${monthDefaults.label}`,
+      )
+      setAmountInput(formatCentsToInput(monthlyFeeCents))
+      setDueDate(monthDefaults.dueDate)
+      setFormError(null)
+    }
+    setShowForm((prev) => !prev)
+  }
+
+  function handleTogglePlanForm() {
+    if (!showPlanForm) {
+      setPlanNameInput(planName || '')
+      setPlanAmountInput(formatCentsToInput(monthlyFeeCents))
+      setPlanDueDayInput(billingDueDay ? String(billingDueDay) : '10')
+      setPlanError(null)
+    }
+    setShowPlanForm((prev) => !prev)
+  }
+
+  async function handleSubmitPlan(e: FormEvent) {
+    e.preventDefault()
+    if (!onSaveBillingPlan) return
+    setPlanError(null)
+    const cents = parseCurrencyToCents(planAmountInput)
+    if (!cents) {
+      setPlanError('Informe um valor mensal válido maior que zero (ex.: 350,00).')
+      return
+    }
+    const dayNum = Number(planDueDayInput)
+    if (!Number.isInteger(dayNum) || dayNum < 1 || dayNum > 28) {
+      setPlanError('O dia de vencimento deve estar entre 1 e 28.')
+      return
+    }
+    setSavingPlan(true)
+    try {
+      await onSaveBillingPlan({
+        planName: planNameInput.trim() || 'Plano Mensal',
+        monthlyFeeCents: cents,
+        billingDueDay: dayNum,
+      })
+      setShowPlanForm(false)
+    } catch {
+      // Erro exibido pelo componente pai
+    } finally {
+      setSavingPlan(false)
+    }
+  }
+
+  async function handleClearPlan() {
+    if (!onSaveBillingPlan) return
+    setSavingPlan(true)
+    setPlanError(null)
+    try {
+      await onSaveBillingPlan({
+        planName: null,
+        monthlyFeeCents: null,
+        billingDueDay: null,
+      })
+      setShowPlanForm(false)
+    } catch {
+      // Erro exibido pelo componente pai
+    } finally {
+      setSavingPlan(false)
+    }
+  }
 
   const totals = useMemo(() => {
     let paidCents = 0
@@ -133,7 +243,7 @@ export function StudentBillingSection({
           <button
             type="button"
             aria-expanded={showForm}
-            onClick={() => setShowForm((prev) => !prev)}
+            onClick={handleToggleCreateForm}
             className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition ${
               showForm
                 ? 'border border-mk-rule bg-white text-mk-muted hover:text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted'
@@ -177,6 +287,133 @@ export function StudentBillingSection({
           </p>
         </div>
       </div>
+
+      {/* Plano mensal padrão */}
+      {onSaveBillingPlan && (
+        <div className="rounded-lg border border-mk-rule bg-mk-paper p-3.5 dark:border-mk-dark-rule dark:bg-mk-dark-elevated/60">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-medium text-mk-muted dark:text-mk-dark-muted">
+                Plano mensal padrão
+              </p>
+              {hasPlan ? (
+                <p className="mt-0.5 text-xs font-medium text-mk-ink dark:text-mk-ivory">
+                  {planName || 'Plano Mensal'} ·{' '}
+                  <span className="font-mono">{formatCurrencyBRL(monthlyFeeCents!)}</span> · vence
+                  dia <span className="font-mono">{billingDueDay}</span>
+                </p>
+              ) : (
+                <p className="mt-0.5 text-xs text-mk-muted dark:text-mk-dark-muted">
+                  Nenhum plano mensal configurado
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              aria-expanded={showPlanForm}
+              onClick={handleTogglePlanForm}
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-mk-rule bg-white px-2.5 text-[11px] font-medium text-mk-ink transition hover:border-mk-ink/40 dark:border-mk-dark-rule dark:bg-mk-dark-surface dark:text-mk-ivory"
+            >
+              {showPlanForm ? (
+                <>
+                  <X className="h-3 w-3" aria-hidden="true" />
+                  <span>Fechar</span>
+                </>
+              ) : (
+                <>
+                  <Pencil className="h-3 w-3 text-mk-gold" aria-hidden="true" />
+                  <span>{hasPlan ? 'Editar plano' : 'Configurar plano'}</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {showPlanForm && (
+            <form
+              onSubmit={handleSubmitPlan}
+              className="mt-3 space-y-3 border-t border-mk-rule pt-3 dark:border-mk-dark-rule"
+            >
+              {planError && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-mk-crimson/30 bg-mk-crimson/5 px-3 py-2 text-xs text-mk-crimson"
+                >
+                  {planError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="plan-name" className={LABEL_CLASS}>
+                    Nome do plano
+                  </label>
+                  <input
+                    id="plan-name"
+                    type="text"
+                    maxLength={120}
+                    placeholder="Ex.: Plano 3x/semana"
+                    value={planNameInput}
+                    onChange={(e) => setPlanNameInput(e.target.value)}
+                    className={INPUT_CLASS}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="plan-amount" className={LABEL_CLASS}>
+                    Valor mensal (R$)
+                  </label>
+                  <input
+                    id="plan-amount"
+                    type="text"
+                    required
+                    inputMode="decimal"
+                    placeholder="350,00"
+                    value={planAmountInput}
+                    onChange={(e) => setPlanAmountInput(e.target.value)}
+                    className={INPUT_CLASS}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="plan-due-day" className={LABEL_CLASS}>
+                    Dia de vencimento
+                  </label>
+                  <input
+                    id="plan-due-day"
+                    type="number"
+                    required
+                    min={1}
+                    max={28}
+                    value={planDueDayInput}
+                    onChange={(e) => setPlanDueDayInput(e.target.value)}
+                    className={INPUT_CLASS}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {hasPlan && (
+                  <button
+                    type="button"
+                    disabled={savingPlan}
+                    onClick={() => void handleClearPlan()}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-crimson transition hover:border-mk-crimson/50 disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-surface"
+                  >
+                    <Trash2 className="h-3 w-3" aria-hidden="true" />
+                    <span>Remover plano</span>
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={savingPlan}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-mk-ink px-3.5 text-xs font-medium text-white transition hover:bg-mk-ink/90 disabled:opacity-50 dark:bg-mk-ivory dark:text-mk-ink"
+                >
+                  <Check className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                  <span>{savingPlan ? 'Salvando...' : 'Salvar plano'}</span>
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
 
       {showForm && (
         <form

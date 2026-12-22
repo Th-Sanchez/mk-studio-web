@@ -10,6 +10,7 @@ import {
   type TrainingNoteItem,
   type TrainingNotePayload,
   type UpdateAssessmentPayload,
+  type UpdateStudentBillingPlanPayload,
   type UpdateStudentPayload,
 } from '../src/types/anamnesis'
 
@@ -959,6 +960,87 @@ export async function installMockApi(
           return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
         }
 
+        if (method === 'POST' && path === '/admin/payments/generate-monthly') {
+          const body = (request.postDataJSON() ?? {}) as { referenceMonth?: string; dryRun?: boolean }
+          const refMonth = body.referenceMonth || currentMonthLocal()
+          const dryRun = Boolean(body.dryRun)
+          const [yr, mo] = refMonth.split('-').map(Number)
+          const monthDate = new Date(yr, mo - 1, 1)
+          const monthName = new Intl.DateTimeFormat('pt-BR', { month: 'long' }).format(monthDate)
+          const monthLabel = `${monthName.charAt(0).toUpperCase() + monthName.slice(1)}/${yr}`
+          const billedIds = new Set(
+            Array.from(payments.values())
+              .filter((p) => p.referenceMonth === refMonth && p.status !== 'CANCELED')
+              .map((p) => p.studentId),
+          )
+          let alreadyBilledCount = 0
+          let missingPlanCount = 0
+          let totalAmountCents = 0
+          const candidates: Array<{
+            studentId: string
+            studentFullName: string
+            planName: string
+            amountCents: number
+            dueDate: string
+          }> = []
+          const generatedPayments: PaymentItem[] = []
+          for (const student of students.values()) {
+            if (student.status !== 'ACTIVE') continue
+            if (billedIds.has(student.id)) {
+              alreadyBilledCount++
+              continue
+            }
+            if (!student.monthlyFeeCents || !student.billingDueDay) {
+              missingPlanCount++
+              continue
+            }
+            const planName = student.planName || 'Plano Mensal'
+            const dueDate = `${refMonth}-${String(student.billingDueDay).padStart(2, '0')}`
+            candidates.push({
+              studentId: student.id,
+              studentFullName: student.fullName,
+              planName,
+              amountCents: student.monthlyFeeCents,
+              dueDate,
+            })
+            totalAmountCents += student.monthlyFeeCents
+            if (!dryRun) {
+              const now = new Date().toISOString()
+              const created: PaymentItem = {
+                id: `50000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`,
+                studentId: student.id,
+                studentFullName: student.fullName,
+                studentPhone: student.phone,
+                description: `${planName} — ${monthLabel}`,
+                referenceMonth: refMonth,
+                amountCents: student.monthlyFeeCents,
+                dueDate,
+                status: 'PENDING',
+                overdue: computeOverdue('PENDING', dueDate),
+                paymentMethod: null,
+                paidAt: null,
+                notes: null,
+                createdByName: currentAuthUser.name,
+                createdAt: now,
+                updatedAt: now,
+              }
+              payments.set(created.id, created)
+              generatedPayments.push(created)
+            }
+          }
+          return jsonResponse(route, 200, {
+            referenceMonth: refMonth,
+            dryRun,
+            eligibleCount: candidates.length,
+            generatedCount: generatedPayments.length,
+            alreadyBilledCount,
+            missingPlanCount,
+            totalAmountCents,
+            candidates,
+            generatedPayments,
+          })
+        }
+
         if (path === '/admin/payments') {
           if (method === 'GET') {
             const refMonth = url.searchParams.get('referenceMonth') || currentMonthLocal()
@@ -1118,6 +1200,9 @@ export async function installMockApi(
             healthAlerts: s.latestAnamnesis?.healthAlerts ?? [],
             status: s.status,
             createdAt: s.createdAt,
+            planName: s.planName ?? null,
+            monthlyFeeCents: s.monthlyFeeCents ?? null,
+            billingDueDay: s.billingDueDay ?? null,
           }))
 
         return jsonResponse(route, 200, {
@@ -1319,6 +1404,27 @@ export async function installMockApi(
           ])
           return jsonResponse(route, 201, updated)
         }
+      }
+
+      const billingPlanMatch = /^\/admin\/students\/([^/]+)\/billing-plan$/.exec(path)
+      if (method === 'PATCH' && billingPlanMatch) {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        const student = students.get(billingPlanMatch[1])
+        if (!student) {
+          return jsonResponse(route, 404, { status: 404, message: 'Aluno não encontrado.' })
+        }
+        const body = request.postDataJSON() as UpdateStudentBillingPlanPayload
+        const updated: StudentDetail = {
+          ...student,
+          planName: body.monthlyFeeCents ? (body.planName?.trim() || 'Plano Mensal') : null,
+          monthlyFeeCents: body.monthlyFeeCents ?? null,
+          billingDueDay: body.billingDueDay ?? null,
+          updatedAt: new Date().toISOString(),
+        }
+        students.set(student.id, updated)
+        return jsonResponse(route, 200, updated)
       }
 
       const statusMatch = /^\/admin\/students\/([^/]+)\/status$/.exec(path)

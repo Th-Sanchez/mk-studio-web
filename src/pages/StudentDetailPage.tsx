@@ -64,6 +64,7 @@ import {
   fetchStudentTrainingNotes,
   updateStudent,
   updateStudentAssessment,
+  updateStudentBillingPlan,
   updateStudentStatus,
   updateStudentTrainingNote,
 } from '../services/studentService'
@@ -79,6 +80,7 @@ import {
   type TrainingNoteItem,
   type TrainingNotePayload,
   type UpdateAssessmentPayload,
+  type UpdateStudentBillingPlanPayload,
   type UpdateStudentPayload,
 } from '../types/anamnesis'
 import {
@@ -179,9 +181,14 @@ export function StudentDetailPage() {
     key: 0,
     open: !isInstructor && searchParams.get('newSession') === '1',
   }))
-  const [paymentFormState, setPaymentFormState] = useState<{ key: number; open: boolean }>(() => ({
+  const [paymentFormState, setPaymentFormState] = useState<{
+    key: number
+    open: boolean
+    openPlan: boolean
+  }>(() => ({
     key: 0,
     open: !isInstructor && searchParams.get('newPayment') === '1',
+    openPlan: false,
   }))
   const [showActivationNextSteps, setShowActivationNextSteps] = useState(false)
 
@@ -359,7 +366,30 @@ export function StudentDetailPage() {
 
   function handleOpenPaymentInline() {
     setActiveTab('billing')
-    setPaymentFormState((prev) => ({ key: prev.key + 1, open: true }))
+    setPaymentFormState((prev) => ({ key: prev.key + 1, open: true, openPlan: false }))
+  }
+
+  function handleOpenPlanInline() {
+    setActiveTab('billing')
+    setPaymentFormState((prev) => ({ key: prev.key + 1, open: false, openPlan: true }))
+  }
+
+  async function handleSaveBillingPlan(payload: UpdateStudentBillingPlanPayload) {
+    if (!student) return
+    setError(null)
+    try {
+      const updated = await updateStudentBillingPlan(student.id, payload)
+      setStudent(updated)
+      showToast(
+        updated.monthlyFeeCents ? 'Plano mensal atualizado' : 'Plano mensal removido',
+      )
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        return
+      }
+      setError(err instanceof Error ? err.message : 'Erro ao salvar plano mensal.')
+      throw err
+    }
   }
 
   function handleOpenNoteForDate(sessionDate: string) {
@@ -999,6 +1029,12 @@ export function StudentDetailPage() {
                 <p className="mt-0.5 text-xs text-mk-muted dark:text-mk-dark-muted">
                   {billingOverview.detail}
                 </p>
+                {student.monthlyFeeCents && student.billingDueDay && (
+                  <p className="mt-2 font-mono text-[11px] text-mk-muted dark:text-mk-dark-muted">
+                    {student.planName || 'Plano Mensal'} ·{' '}
+                    {formatCurrencyBRL(student.monthlyFeeCents)} · dia {student.billingDueDay}
+                  </p>
+                )}
               </div>
 
               <button
@@ -1052,6 +1088,17 @@ export function StudentDetailPage() {
               >
                 <CircleDollarSign className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
                 Lançar mensalidade
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowActivationNextSteps(false)
+                  handleOpenPlanInline()
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-mk-input bg-white px-3 text-xs font-medium text-mk-ink transition hover:bg-mk-surface dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+              >
+                <Plus className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                Configurar plano
               </button>
               <button
                 type="button"
@@ -1214,12 +1261,17 @@ export function StudentDetailPage() {
               studentName={student.fullName}
               studentPhone={student.phone}
               payments={payments}
+              planName={student.planName}
+              monthlyFeeCents={student.monthlyFeeCents}
+              billingDueDay={student.billingDueDay}
               updatingPaymentId={updatingPaymentId}
               initialOpenForm={paymentFormState.open}
+              initialOpenPlanForm={paymentFormState.openPlan}
               onCreatePayment={handleCreatePayment}
               onMarkPaid={handleMarkPaid}
               onReopenPayment={handleReopenPayment}
               onCancelPayment={handleCancelPayment}
+              onSaveBillingPlan={handleSaveBillingPlan}
             />
           )}
 

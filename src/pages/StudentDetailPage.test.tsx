@@ -883,4 +883,43 @@ describe('StudentDetailPage', () => {
       expect(screen.getByText('Recorrente')).toBeInTheDocument()
     })
   })
+
+  it('permite configurar e salvar o plano mensal padrão na aba Financeiro', async () => {
+    const detail = makeStudentDetail()
+    vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
+    vi.spyOn(studentService, 'fetchStudentAnamnesisHistory').mockResolvedValue([
+      makeHistoryItem(detail),
+    ])
+    const planSpy = vi
+      .spyOn(studentService, 'updateStudentBillingPlan')
+      .mockResolvedValue({
+        ...detail,
+        planName: 'Plano Hipertrofia 3x',
+        monthlyFeeCents: 42000,
+        billingDueDay: 15,
+      })
+
+    const user = userEvent.setup()
+    renderDetail(detail.id)
+
+    await screen.findByText('Maria Silva')
+    await user.click(screen.getByRole('tab', { name: /financeiro/i }))
+    await user.click(screen.getByRole('button', { name: /configurar plano/i }))
+
+    await user.type(screen.getByLabelText(/nome do plano/i), 'Plano Hipertrofia 3x')
+    await user.type(screen.getByLabelText(/valor mensal \(r\$\)/i), '420,00')
+    const dueDayInput = screen.getByLabelText(/dia de vencimento/i)
+    await user.clear(dueDayInput)
+    await user.type(dueDayInput, '15')
+    await user.click(screen.getByRole('button', { name: /salvar plano/i }))
+
+    await waitFor(() => {
+      expect(planSpy).toHaveBeenCalledWith(detail.id, {
+        planName: 'Plano Hipertrofia 3x',
+        monthlyFeeCents: 42000,
+        billingDueDay: 15,
+      })
+      expect(screen.getAllByText(/Plano Hipertrofia 3x/).length).toBeGreaterThanOrEqual(1)
+    })
+  })
 })
