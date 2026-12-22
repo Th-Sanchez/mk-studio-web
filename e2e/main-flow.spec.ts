@@ -218,4 +218,134 @@ test.describe('Fluxo principal MK Studio', () => {
 
     await expect(page.getByText('Senha alterada com sucesso.')).toBeVisible()
   })
+
+  test('fluxo operacional conectado v2.0: painel, dossiê hub, agenda semanal, financeiro e equipe', async ({
+    page,
+  }) => {
+    await installMockApi(page, { seedOperationalData: true })
+
+    await page.goto('/login')
+    await page.locator('#email').fill('personal@mkstudio.com')
+    await page.locator('#password').fill('senha123')
+    await page.getByRole('button', { name: /entrar no painel/i }).click()
+
+    await expect(page).toHaveURL(/\/painel$/)
+    await expect(page.getByText('Hoje no estúdio.')).toBeVisible()
+
+    // Ativação inline de aluno NEW pelo painel
+    await page.getByRole('button', { name: /ativar maria silva/i }).click()
+    await expect(page.getByText(/novas anamneses/i)).not.toBeVisible()
+
+    // Busca rápida no cabeçalho -> /alunos?search=Maria
+    const banner = page.getByRole('banner')
+    const quickSearch = banner.getByRole('searchbox', { name: /buscar aluno/i })
+    await quickSearch.fill('Maria')
+    await quickSearch.press('Enter')
+
+    await expect(page).toHaveURL(/\/alunos\?search=Maria$/)
+    await expect(
+      page.getByRole('searchbox', { name: /buscar aluno por nome ou whatsapp/i }),
+    ).toHaveValue('Maria')
+    await page.getByRole('link', { name: 'Maria Silva' }).click()
+    await expect(page).toHaveURL(/\/alunos\/00000000-0000-0000-0000-000000000101$/)
+
+    // Dossiê Hub: agenda sessão inline com instrutora na aba Treinos & Notas
+    await page.getByRole('tab', { name: /treinos & notas/i }).click()
+    await page.getByRole('button', { name: /agendar sessão/i }).click()
+    await page.getByLabel(/instrutor \(opcional\)/i).selectOption({ label: 'Camila Souza' })
+    await page.getByRole('button', { name: /confirmar sessão/i }).click()
+    await expect(page.getByText('Camila Souza')).toBeVisible()
+
+    // Dossiê Hub: lança cobrança e dá baixa inline na aba Financeiro
+    await page.getByRole('tab', { name: /^financeiro$/i }).click()
+    await page.getByRole('button', { name: /nova cobrança/i }).click()
+    await page.getByLabel(/valor \(r\$\)/i).fill('350,00')
+    await page.getByRole('button', { name: /confirmar cobrança/i }).click()
+    await expect(page.getByRole('button', { name: /dar baixa/i })).toBeVisible()
+    await page.getByRole('button', { name: /dar baixa/i }).click()
+    await expect(page.getByText(/Pago/)).toBeVisible()
+
+    // Sidebar -> Agenda (grade semanal + inspetor + alerta clínico + edição + presença + deep link nota)
+    const sidebarNav = page.getByRole('navigation', { name: /navegação principal/i })
+    await sidebarNav.getByRole('link', { name: 'Agenda' }).click()
+    await expect(page).toHaveURL(/\/agenda$/)
+
+    const inspector = page.getByRole('complementary', {
+      name: /detalhes da sessão selecionada/i,
+    })
+    await expect(inspector.getByText('Maria Silva')).toBeVisible()
+    await expect(inspector.getByText('Camila Souza')).toBeVisible()
+    await expect(inspector.getByText('Problema articular: Joelho direito')).toBeVisible()
+
+    await inspector.getByRole('button', { name: /editar horário/i }).click()
+    await page.getByLabel(/observações/i).fill('Treino adaptado joelho')
+    await page.getByRole('button', { name: /salvar alterações/i }).click()
+    await expect(inspector.getByText('Treino adaptado joelho')).toBeVisible()
+
+    await inspector.getByRole('button', { name: /marcar presença/i }).click()
+    await expect(page.getByText('100%')).toBeVisible()
+
+    await inspector.getByRole('link', { name: /registrar nota de treino/i }).click()
+    await expect(page).toHaveURL(/tab=training&newNote=1&sessionDate=/)
+    await expect(page.getByRole('button', { name: /registrar anotação/i })).toBeVisible()
+
+    // Sidebar -> Financeiro (recibo + ativos sem cobrança)
+    await sidebarNav.getByRole('link', { name: 'Financeiro' }).click()
+    await expect(page).toHaveURL(/\/financeiro$/)
+    await expect(
+      page.getByRole('link', { name: /enviar recibo via whatsapp para maria silva/i }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: /alunos ativos sem cobrança neste mês/i }),
+    ).toBeVisible()
+
+    await page.getByRole('button', { name: /lançar cobrança para pedro lima/i }).click()
+    await page.getByLabel(/valor \(r\$\)/i).fill('300,00')
+    await page.getByRole('button', { name: /confirmar cobrança/i }).click()
+    await expect(page.getByRole('link', { name: 'Pedro Lima', exact: true })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: /alunos ativos sem cobrança neste mês/i }),
+    ).not.toBeVisible()
+
+    // Sidebar -> Equipe (contagem semanal por instrutor -> link para agenda filtrada)
+    await sidebarNav.getByRole('link', { name: 'Equipe' }).click()
+    await expect(page).toHaveURL(/\/equipe$/)
+    await expect(page.getByText('1 sessão na semana')).toBeVisible()
+    await page.getByRole('link', { name: /ver agenda de camila souza/i }).click()
+    await expect(page).toHaveURL(/\/agenda\?instructorId=00000000-0000-0000-0000-000000000002$/)
+    await expect(page.getByText(/filtrando agenda/i)).toContainText('Camila Souza')
+  })
+
+  test('RBAC de INSTRUCTOR oculta Financeiro e Equipe na navegação, no painel e no dossiê', async ({
+    page,
+  }) => {
+    await installMockApi(page, { seedOperationalData: true })
+
+    await page.goto('/login')
+    await page.locator('#email').fill('camila@mkstudio.com')
+    await page.locator('#password').fill('instrutor123')
+    await page.getByRole('button', { name: /entrar no painel/i }).click()
+
+    await expect(page).toHaveURL(/\/painel$/)
+    const sidebarNav = page.getByRole('navigation', { name: /navegação principal/i })
+    await expect(sidebarNav.getByRole('link', { name: 'Início' })).toBeVisible()
+    await expect(sidebarNav.getByRole('link', { name: 'Alunos' })).toBeVisible()
+    await expect(sidebarNav.getByRole('link', { name: 'Agenda' })).toBeVisible()
+    await expect(sidebarNav.getByRole('link', { name: 'Financeiro' })).not.toBeVisible()
+    await expect(sidebarNav.getByRole('link', { name: 'Equipe' })).not.toBeVisible()
+    await expect(page.getByText(/mensalidades em atraso/i)).not.toBeVisible()
+    await expect(page.getByText(/receita ·/i)).not.toBeVisible()
+
+    // Tentativa de acesso direto a rotas administrativas redireciona para /painel
+    await page.goto('/financeiro')
+    await expect(page).toHaveURL(/\/painel$/)
+    await page.goto('/equipe')
+    await expect(page).toHaveURL(/\/painel$/)
+
+    // Dossiê do aluno oculta aba Financeiro mas mantém alerta clínico visível
+    await sidebarNav.getByRole('link', { name: 'Alunos' }).click()
+    await page.getByRole('link', { name: 'Maria Silva' }).click()
+    await expect(page.getByRole('tab', { name: /^financeiro$/i })).not.toBeVisible()
+    await expect(page.getByText('Problema articular: Joelho direito').first()).toBeVisible()
+  })
 })

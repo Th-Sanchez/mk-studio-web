@@ -1,16 +1,149 @@
 import type { Page, Route } from '@playwright/test'
-import type {
-  AnamnesisHistoryItem,
-  CreateReassessmentPayload,
-  PublicRegistrationPayload,
-  StudentDetail,
-  StudentListItem,
-  StudentStatus,
-  TrainingNoteItem,
-  TrainingNotePayload,
-  UpdateAssessmentPayload,
-  UpdateStudentPayload,
+import {
+  createDefaultRegistrationPayload,
+  type AnamnesisHistoryItem,
+  type CreateReassessmentPayload,
+  type PublicRegistrationPayload,
+  type StudentDetail,
+  type StudentListItem,
+  type StudentStatus,
+  type TrainingNoteItem,
+  type TrainingNotePayload,
+  type UpdateAssessmentPayload,
+  type UpdateStudentPayload,
 } from '../src/types/anamnesis'
+
+type UserRole = 'ADMIN' | 'INSTRUCTOR'
+
+interface TeamUser {
+  id: string
+  name: string
+  email: string
+  role: UserRole
+  active: boolean
+  createdAt: string
+}
+
+interface CreateTeamUserPayload {
+  name: string
+  email: string
+  password: string
+  role: UserRole
+}
+
+interface UpdateTeamUserPayload {
+  role?: UserRole
+  active?: boolean
+}
+
+type TrainingSessionStatus = 'SCHEDULED' | 'COMPLETED' | 'MISSED' | 'CANCELED'
+
+interface TrainingSessionItem {
+  id: string
+  studentId: string
+  studentFullName: string
+  studentPhone: string
+  instructorId: string | null
+  instructorName: string | null
+  sessionDate: string
+  startTime: string
+  endTime: string
+  status: TrainingSessionStatus
+  notes: string | null
+  checkedInAt: string | null
+  createdByName: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+interface StudentAttendanceSummary {
+  scheduledCount: number
+  completedCount: number
+  missedCount: number
+  canceledCount: number
+  attendanceRatePercent: number
+  sessions: TrainingSessionItem[]
+}
+
+interface CreateTrainingSessionPayload {
+  studentId: string
+  instructorId?: string | null
+  sessionDate: string
+  startTime: string
+  endTime: string
+  notes?: string | null
+}
+
+interface UpdateTrainingSessionPayload {
+  instructorId?: string | null
+  sessionDate: string
+  startTime: string
+  endTime: string
+  notes?: string | null
+}
+
+interface UpdateAttendancePayload {
+  status: TrainingSessionStatus
+  notes?: string | null
+}
+
+type PaymentStatus = 'PENDING' | 'PAID' | 'CANCELED'
+type PaymentMethod =
+  | 'PIX'
+  | 'CASH'
+  | 'CREDIT_CARD'
+  | 'DEBIT_CARD'
+  | 'BANK_TRANSFER'
+  | 'OTHER'
+
+interface PaymentItem {
+  id: string
+  studentId: string
+  studentFullName: string
+  studentPhone: string
+  description: string
+  referenceMonth: string
+  amountCents: number
+  dueDate: string
+  status: PaymentStatus
+  overdue: boolean
+  paymentMethod: PaymentMethod | null
+  paidAt: string | null
+  notes: string | null
+  createdByName: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+interface MonthlyBillingSummary {
+  referenceMonth: string
+  totalCount: number
+  paidCount: number
+  pendingCount: number
+  overdueCount: number
+  canceledCount: number
+  expectedAmountCents: number
+  receivedAmountCents: number
+  pendingAmountCents: number
+  overdueAmountCents: number
+  payments: PaymentItem[]
+}
+
+interface CreatePaymentPayload {
+  studentId: string
+  description: string
+  referenceMonth: string
+  amountCents: number
+  dueDate: string
+  paymentMethod?: PaymentMethod | null
+  notes?: string | null
+}
+
+interface MarkPaymentPaidPayload {
+  paymentMethod: PaymentMethod
+  paidAt?: string | null
+  notes?: string | null
+}
 
 export const MOCK_TERMS = {
   version: 'v1',
@@ -23,14 +156,25 @@ export const MOCK_TERMS = {
     'Autorizo o tratamento dos meus dados pessoais e dados de saúde conforme a LGPD.',
 }
 
-export function makeValidJwt(expOffsetSeconds = 3600): string {
+const ADMIN_ID = '00000000-0000-0000-0000-000000000001'
+const INSTRUCTOR_ID = '00000000-0000-0000-0000-000000000002'
+
+export function makeValidJwt(
+  expOffsetSeconds = 3600,
+  user: Pick<TeamUser, 'id' | 'email' | 'name' | 'role'> = {
+    id: ADMIN_ID,
+    email: 'personal@mkstudio.com',
+    name: 'Personal MK',
+    role: 'ADMIN',
+  },
+): string {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')
   const payload = Buffer.from(
     JSON.stringify({
-      sub: '00000000-0000-0000-0000-000000000001',
-      email: 'personal@mkstudio.com',
-      name: 'Personal MK',
-      scope: 'ADMIN',
+      sub: user.id,
+      email: user.email,
+      name: user.name,
+      scope: user.role,
       exp: Math.floor(Date.now() / 1000) + expOffsetSeconds,
     }),
   ).toString('base64url')
@@ -39,6 +183,157 @@ export function makeValidJwt(expOffsetSeconds = 3600): string {
 
 function digitsOnly(value: string): string {
   return value.replace(/\D/g, '')
+}
+
+function todayLocalIso(): string {
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+function currentMonthLocal(): string {
+  return todayLocalIso().slice(0, 7)
+}
+
+function normalizeTime(raw: string): string {
+  return raw.length === 5 ? `${raw}:00` : raw
+}
+
+function computeOverdue(status: PaymentStatus, dueDate: string): boolean {
+  return status === 'PENDING' && dueDate < todayLocalIso()
+}
+
+function buildMonthlySummary(referenceMonth: string, items: PaymentItem[]): MonthlyBillingSummary {
+  let receivedAmountCents = 0
+  let pendingAmountCents = 0
+  let overdueAmountCents = 0
+  let paidCount = 0
+  let pendingCount = 0
+  let overdueCount = 0
+  let canceledCount = 0
+
+  for (const item of items) {
+    if (item.status === 'PAID') {
+      paidCount++
+      receivedAmountCents += item.amountCents
+    } else if (item.status === 'PENDING') {
+      pendingCount++
+      pendingAmountCents += item.amountCents
+      if (item.overdue) {
+        overdueCount++
+        overdueAmountCents += item.amountCents
+      }
+    } else if (item.status === 'CANCELED') {
+      canceledCount++
+    }
+  }
+
+  return {
+    referenceMonth,
+    totalCount: items.length,
+    paidCount,
+    pendingCount,
+    overdueCount,
+    canceledCount,
+    expectedAmountCents: receivedAmountCents + pendingAmountCents,
+    receivedAmountCents,
+    pendingAmountCents,
+    overdueAmountCents,
+    payments: items,
+  }
+}
+
+function makeSeedStudent(params: {
+  id: string
+  anamnesisId: string
+  fullName: string
+  phone: string
+  status: StudentStatus
+  healthAlerts: string[]
+}): StudentDetail {
+  const base = createDefaultRegistrationPayload()
+  const now = new Date().toISOString()
+  return {
+    id: params.id,
+    fullName: params.fullName,
+    birthDate: '1994-06-15',
+    age: 32,
+    gender: 'FEMALE',
+    phone: params.phone,
+    email: `${params.fullName.toLowerCase().replace(/\s+/g, '.')}@exemplo.com`,
+    address: {
+      zipCode: '12970000',
+      street: 'Rua das Flores',
+      number: '100',
+      complement: null,
+      neighborhood: 'Centro',
+      city: 'Piracaia',
+      state: 'SP',
+    },
+    emergencyContact: {
+      fullName: 'Contato Emergência',
+      relationship: 'Cônjuge',
+      phone: '1133334444',
+    },
+    status: params.status,
+    createdAt: now,
+    updatedAt: now,
+    latestAnamnesis: {
+      id: params.anamnesisId,
+      medicalHistory: base.medicalHistory,
+      physicalActivityHistory: base.physicalActivityHistory,
+      primaryGoal: 'MUSCLE_HYPERTROPHY',
+      primaryGoalOther: null,
+      secondaryGoal: null,
+      focusBodyArea: 'Inferiores',
+      weeklyAvailability: 'Manhãs',
+      intendedWeeklyFrequency: 3,
+      physicalAssessment: {
+        weightKg: 64.5,
+        heightCm: 168,
+        bodyFatPercentage: 22,
+        muscleMassKg: 28,
+        bloodPressure: '120/80',
+        restingHeartRate: 64,
+        professionalNotes: null,
+      },
+      hasHealthAlerts: params.healthAlerts.length > 0,
+      healthAlertsCount: params.healthAlerts.length,
+      healthAlerts: params.healthAlerts,
+      consent: {
+        termsVersion: 'v1',
+        termsAccepted: true,
+        lgpdConsentAccepted: true,
+        signerName: params.fullName,
+        signatureImage: 'data:image/png;base64,AAAA',
+        signedAt: now,
+      },
+      createdAt: now,
+      updatedAt: now,
+    },
+  }
+}
+
+function toHistoryItem(latest: NonNullable<StudentDetail['latestAnamnesis']>): AnamnesisHistoryItem {
+  return {
+    id: latest.id,
+    primaryGoal: latest.primaryGoal,
+    primaryGoalOther: latest.primaryGoalOther,
+    secondaryGoal: latest.secondaryGoal,
+    focusBodyArea: latest.focusBodyArea,
+    weeklyAvailability: latest.weeklyAvailability,
+    intendedWeeklyFrequency: latest.intendedWeeklyFrequency,
+    physicalAssessment: latest.physicalAssessment,
+    hasHealthAlerts: latest.hasHealthAlerts,
+    healthAlertsCount: latest.healthAlertsCount,
+    healthAlerts: latest.healthAlerts,
+    termsVersion: latest.consent.termsVersion,
+    signedAt: latest.consent.signedAt,
+    createdAt: latest.createdAt,
+    updatedAt: latest.updatedAt,
+  }
 }
 
 function jsonResponse(
@@ -57,14 +352,61 @@ function jsonResponse(
 
 export async function installMockApi(
   page: Page,
-  options?: { forceAdminUnauthorized?: boolean },
+  options?: { forceAdminUnauthorized?: boolean; seedOperationalData?: boolean },
 ): Promise<void> {
   const students = new Map<string, StudentDetail>()
   const anamnesisHistoryByStudent = new Map<string, AnamnesisHistoryItem[]>()
   const trainingNotesByStudent = new Map<string, TrainingNoteItem[]>()
+  const sessions = new Map<string, TrainingSessionItem>()
+  const payments = new Map<string, PaymentItem>()
+
+  const users: TeamUser[] = [
+    {
+      id: ADMIN_ID,
+      name: 'Personal MK',
+      email: 'personal@mkstudio.com',
+      role: 'ADMIN',
+      active: true,
+      createdAt: '2026-11-01T10:00:00Z',
+    },
+    {
+      id: INSTRUCTOR_ID,
+      name: 'Camila Souza',
+      email: 'camila@mkstudio.com',
+      role: 'INSTRUCTOR',
+      active: true,
+      createdAt: '2026-11-02T10:00:00Z',
+    },
+  ]
+
+  if (options?.seedOperationalData) {
+    const maria = makeSeedStudent({
+      id: '00000000-0000-0000-0000-000000000101',
+      anamnesisId: '10000000-0000-0000-0000-000000000101',
+      fullName: 'Maria Silva',
+      phone: '11987654321',
+      status: 'NEW',
+      healthAlerts: ['Problema articular: Joelho direito'],
+    })
+    const pedro = makeSeedStudent({
+      id: '00000000-0000-0000-0000-000000000102',
+      anamnesisId: '10000000-0000-0000-0000-000000000102',
+      fullName: 'Pedro Lima',
+      phone: '11977776666',
+      status: 'ACTIVE',
+      healthAlerts: [],
+    })
+    students.set(maria.id, maria)
+    students.set(pedro.id, pedro)
+    anamnesisHistoryByStudent.set(maria.id, [toHistoryItem(maria.latestAnamnesis!)])
+    anamnesisHistoryByStudent.set(pedro.id, [toHistoryItem(pedro.latestAnamnesis!)])
+  }
+
   let nextSeq = 1
   let adminPassword = 'senha123'
+  const instructorPassword = 'instrutor123'
   let authenticatedSession = false
+  let currentAuthUser: TeamUser = users[0]
   const csrfToken = 'e2e-csrf-token'
   const validResetTokens = new Set<string>(['e2e-reset-token'])
 
@@ -155,26 +497,7 @@ export async function installMockApi(
       }
 
       students.set(studentId, detail)
-      const latest = detail.latestAnamnesis!
-      anamnesisHistoryByStudent.set(studentId, [
-        {
-          id: latest.id,
-          primaryGoal: latest.primaryGoal,
-          primaryGoalOther: latest.primaryGoalOther,
-          secondaryGoal: latest.secondaryGoal,
-          focusBodyArea: latest.focusBodyArea,
-          weeklyAvailability: latest.weeklyAvailability,
-          intendedWeeklyFrequency: latest.intendedWeeklyFrequency,
-          physicalAssessment: latest.physicalAssessment,
-          hasHealthAlerts: latest.hasHealthAlerts,
-          healthAlertsCount: latest.healthAlertsCount,
-          healthAlerts: latest.healthAlerts,
-          termsVersion: latest.consent.termsVersion,
-          signedAt: latest.consent.signedAt,
-          createdAt: latest.createdAt,
-          updatedAt: latest.updatedAt,
-        },
-      ])
+      anamnesisHistoryByStudent.set(studentId, [toHistoryItem(detail.latestAnamnesis!)])
       return jsonResponse(route, 201, {
         studentId,
         anamnesisId,
@@ -186,31 +509,40 @@ export async function installMockApi(
 
     if (method === 'POST' && path === '/auth/login') {
       const { email, password } = request.postDataJSON() as { email: string; password: string }
-      if (email === 'personal@mkstudio.com' && password === adminPassword) {
+      const adminUser = users.find((u) => u.email === 'personal@mkstudio.com')!
+      const instructorUser = users.find((u) => u.email === 'camila@mkstudio.com')!
+
+      if (email === adminUser.email && password === adminPassword) {
         authenticatedSession = true
-        return jsonResponse(
-          route,
-          200,
-          {
-            accessToken: makeValidJwt(),
-            tokenType: 'Bearer',
-            expiresIn: 900,
-            user: {
-              id: '00000000-0000-0000-0000-000000000001',
-              name: 'Personal MK',
-              email,
-              role: 'ADMIN',
-            },
-          },
-          {
-            'Set-Cookie': `mk_csrf_token=${csrfToken}; Path=/`,
-          },
-        )
+        currentAuthUser = adminUser
+      } else if (email === instructorUser.email && password === instructorPassword) {
+        authenticatedSession = true
+        currentAuthUser = instructorUser
+      } else {
+        return jsonResponse(route, 401, {
+          status: 401,
+          message: 'E-mail ou senha inválidos.',
+        })
       }
-      return jsonResponse(route, 401, {
-        status: 401,
-        message: 'E-mail ou senha inválidos.',
-      })
+
+      return jsonResponse(
+        route,
+        200,
+        {
+          accessToken: makeValidJwt(3600, currentAuthUser),
+          tokenType: 'Bearer',
+          expiresIn: 900,
+          user: {
+            id: currentAuthUser.id,
+            name: currentAuthUser.name,
+            email: currentAuthUser.email,
+            role: currentAuthUser.role,
+          },
+        },
+        {
+          'Set-Cookie': `mk_csrf_token=${csrfToken}; Path=/`,
+        },
+      )
     }
 
     if (method === 'POST' && path === '/auth/refresh') {
@@ -221,14 +553,14 @@ export async function installMockApi(
         route,
         200,
         {
-          accessToken: makeValidJwt(),
+          accessToken: makeValidJwt(3600, currentAuthUser),
           tokenType: 'Bearer',
           expiresIn: 900,
           user: {
-            id: '00000000-0000-0000-0000-000000000001',
-            name: 'Personal MK',
-            email: 'personal@mkstudio.com',
-            role: 'ADMIN',
+            id: currentAuthUser.id,
+            name: currentAuthUser.name,
+            email: currentAuthUser.email,
+            role: currentAuthUser.role,
           },
         },
         {
@@ -247,10 +579,10 @@ export async function installMockApi(
         return jsonResponse(route, 401, { status: 401, message: 'Não autorizado.' })
       }
       return jsonResponse(route, 200, {
-        id: '00000000-0000-0000-0000-000000000001',
-        name: 'Personal MK',
-        email: 'personal@mkstudio.com',
-        role: 'ADMIN',
+        id: currentAuthUser.id,
+        name: currentAuthUser.name,
+        email: currentAuthUser.email,
+        role: currentAuthUser.role,
       })
     }
 
@@ -304,6 +636,310 @@ export async function installMockApi(
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
         if (request.headers()['x-xsrf-token'] !== csrfToken) {
           return jsonResponse(route, 403, { status: 403, message: 'Falha na validação CSRF.' })
+        }
+      }
+
+      // --- Equipe (/admin/users) — ADMIN only ---
+      if (path === '/admin/users') {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        if (method === 'GET') {
+          return jsonResponse(route, 200, users)
+        }
+        if (method === 'POST') {
+          const body = request.postDataJSON() as CreateTeamUserPayload
+          const created: TeamUser = {
+            id: `00000000-0000-0000-0000-${String(1000 + nextSeq++).padStart(12, '0')}`,
+            name: body.name.trim(),
+            email: body.email.trim().toLowerCase(),
+            role: body.role,
+            active: true,
+            createdAt: new Date().toISOString(),
+          }
+          users.push(created)
+          return jsonResponse(route, 201, created)
+        }
+      }
+
+      const userItemMatch = /^\/admin\/users\/([^/]+)$/.exec(path)
+      if (userItemMatch && method === 'PATCH') {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        const target = users.find((u) => u.id === userItemMatch[1])
+        if (!target) {
+          return jsonResponse(route, 404, { status: 404, message: 'Usuário não encontrado.' })
+        }
+        const body = request.postDataJSON() as UpdateTeamUserPayload
+        if (body.role !== undefined) target.role = body.role
+        if (body.active !== undefined) target.active = body.active
+        return jsonResponse(route, 200, target)
+      }
+
+      // --- Agenda (/admin/sessions/**) ---
+      if (path === '/admin/sessions') {
+        if (method === 'GET') {
+          const from = url.searchParams.get('from')
+          const to = url.searchParams.get('to')
+          const studentId = url.searchParams.get('studentId')
+          const status = url.searchParams.get('status') as TrainingSessionStatus | null
+          const list = Array.from(sessions.values())
+            .filter((s) => !from || s.sessionDate >= from)
+            .filter((s) => !to || s.sessionDate <= to)
+            .filter((s) => !studentId || s.studentId === studentId)
+            .filter((s) => !status || s.status === status)
+            .sort((a, b) => {
+              const byDate = a.sessionDate.localeCompare(b.sessionDate)
+              return byDate !== 0 ? byDate : a.startTime.localeCompare(b.startTime)
+            })
+          return jsonResponse(route, 200, list)
+        }
+        if (method === 'POST') {
+          if (currentAuthUser.role !== 'ADMIN') {
+            return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+          }
+          const body = request.postDataJSON() as CreateTrainingSessionPayload
+          const student = students.get(body.studentId)
+          if (!student) {
+            return jsonResponse(route, 404, { status: 404, message: 'Aluno não encontrado.' })
+          }
+          const instructor = body.instructorId
+            ? users.find((u) => u.id === body.instructorId) ?? null
+            : null
+          const now = new Date().toISOString()
+          const created: TrainingSessionItem = {
+            id: `40000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`,
+            studentId: student.id,
+            studentFullName: student.fullName,
+            studentPhone: student.phone,
+            instructorId: instructor?.id ?? null,
+            instructorName: instructor?.name ?? null,
+            sessionDate: body.sessionDate,
+            startTime: normalizeTime(body.startTime),
+            endTime: normalizeTime(body.endTime),
+            status: 'SCHEDULED',
+            notes: body.notes ?? null,
+            checkedInAt: null,
+            createdByName: currentAuthUser.name,
+            createdAt: now,
+            updatedAt: now,
+          }
+          sessions.set(created.id, created)
+          return jsonResponse(route, 201, created)
+        }
+      }
+
+      const studentSessionsMatch = /^\/admin\/sessions\/students\/([^/]+)$/.exec(path)
+      if (method === 'GET' && studentSessionsMatch) {
+        const list = Array.from(sessions.values())
+          .filter((s) => s.studentId === studentSessionsMatch[1])
+          .sort((a, b) => {
+            const byDate = b.sessionDate.localeCompare(a.sessionDate)
+            return byDate !== 0 ? byDate : b.startTime.localeCompare(a.startTime)
+          })
+        let scheduledCount = 0
+        let completedCount = 0
+        let missedCount = 0
+        let canceledCount = 0
+        for (const s of list) {
+          if (s.status === 'SCHEDULED') scheduledCount++
+          else if (s.status === 'COMPLETED') completedCount++
+          else if (s.status === 'MISSED') missedCount++
+          else if (s.status === 'CANCELED') canceledCount++
+        }
+        const denom = completedCount + missedCount
+        const attendanceRatePercent =
+          denom === 0 ? 0 : Math.round((completedCount * 1000) / denom) / 10
+        const summary: StudentAttendanceSummary = {
+          scheduledCount,
+          completedCount,
+          missedCount,
+          canceledCount,
+          attendanceRatePercent,
+          sessions: list,
+        }
+        return jsonResponse(route, 200, summary)
+      }
+
+      const attendanceMatch = /^\/admin\/sessions\/([^/]+)\/attendance$/.exec(path)
+      if (method === 'PATCH' && attendanceMatch) {
+        const target = sessions.get(attendanceMatch[1])
+        if (!target) {
+          return jsonResponse(route, 404, { status: 404, message: 'Sessão não encontrada.' })
+        }
+        const body = request.postDataJSON() as UpdateAttendancePayload
+        const now = new Date().toISOString()
+        const updated: TrainingSessionItem = {
+          ...target,
+          status: body.status,
+          notes: body.notes !== undefined ? body.notes : target.notes,
+          checkedInAt: body.status === 'COMPLETED' ? now : target.checkedInAt,
+          updatedAt: now,
+        }
+        sessions.set(updated.id, updated)
+        return jsonResponse(route, 200, updated)
+      }
+
+      const sessionItemMatch = /^\/admin\/sessions\/([^/]+)$/.exec(path)
+      if (sessionItemMatch) {
+        const target = sessions.get(sessionItemMatch[1])
+        if (!target) {
+          return jsonResponse(route, 404, { status: 404, message: 'Sessão não encontrada.' })
+        }
+        if (method === 'PUT') {
+          if (currentAuthUser.role !== 'ADMIN') {
+            return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+          }
+          const body = request.postDataJSON() as UpdateTrainingSessionPayload
+          const instructor = body.instructorId
+            ? users.find((u) => u.id === body.instructorId) ?? null
+            : null
+          const updated: TrainingSessionItem = {
+            ...target,
+            instructorId: instructor?.id ?? null,
+            instructorName: instructor?.name ?? null,
+            sessionDate: body.sessionDate,
+            startTime: normalizeTime(body.startTime),
+            endTime: normalizeTime(body.endTime),
+            notes: body.notes ?? null,
+            updatedAt: new Date().toISOString(),
+          }
+          sessions.set(updated.id, updated)
+          return jsonResponse(route, 200, updated)
+        }
+        if (method === 'DELETE') {
+          if (currentAuthUser.role !== 'ADMIN') {
+            return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+          }
+          sessions.delete(target.id)
+          return route.fulfill({ status: 204, body: '' })
+        }
+      }
+
+      // --- Financeiro (/admin/payments/**) — ADMIN only ---
+      if (path.startsWith('/admin/payments')) {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+
+        if (path === '/admin/payments') {
+          if (method === 'GET') {
+            const refMonth = url.searchParams.get('referenceMonth') || currentMonthLocal()
+            const studentId = url.searchParams.get('studentId')
+            const statusFilter = url.searchParams.get('status')
+            const list = Array.from(payments.values())
+              .filter((p) => !url.searchParams.get('referenceMonth') || p.referenceMonth === refMonth)
+              .filter((p) => !studentId || p.studentId === studentId)
+              .filter((p) => {
+                if (!statusFilter) return true
+                if (statusFilter === 'OVERDUE') return p.overdue
+                return p.status === statusFilter
+              })
+              .sort((a, b) => b.dueDate.localeCompare(a.dueDate))
+            return jsonResponse(route, 200, buildMonthlySummary(refMonth, list))
+          }
+          if (method === 'POST') {
+            const body = request.postDataJSON() as CreatePaymentPayload
+            const student = students.get(body.studentId)
+            if (!student) {
+              return jsonResponse(route, 404, { status: 404, message: 'Aluno não encontrado.' })
+            }
+            const now = new Date().toISOString()
+            const created: PaymentItem = {
+              id: `50000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`,
+              studentId: student.id,
+              studentFullName: student.fullName,
+              studentPhone: student.phone,
+              description: body.description.trim(),
+              referenceMonth: body.referenceMonth,
+              amountCents: body.amountCents,
+              dueDate: body.dueDate,
+              status: 'PENDING',
+              overdue: computeOverdue('PENDING', body.dueDate),
+              paymentMethod: body.paymentMethod ?? null,
+              paidAt: null,
+              notes: body.notes ?? null,
+              createdByName: currentAuthUser.name,
+              createdAt: now,
+              updatedAt: now,
+            }
+            payments.set(created.id, created)
+            return jsonResponse(route, 201, created)
+          }
+        }
+
+        const studentPaymentsMatch = /^\/admin\/payments\/students\/([^/]+)$/.exec(path)
+        if (method === 'GET' && studentPaymentsMatch) {
+          const list = Array.from(payments.values())
+            .filter((p) => p.studentId === studentPaymentsMatch[1])
+            .sort((a, b) => b.dueDate.localeCompare(a.dueDate))
+          return jsonResponse(route, 200, list)
+        }
+
+        const payMatch = /^\/admin\/payments\/([^/]+)\/pay$/.exec(path)
+        if (method === 'PATCH' && payMatch) {
+          const target = payments.get(payMatch[1])
+          if (!target) {
+            return jsonResponse(route, 404, { status: 404, message: 'Cobrança não encontrada.' })
+          }
+          const body = request.postDataJSON() as MarkPaymentPaidPayload
+          const now = new Date().toISOString()
+          const updated: PaymentItem = {
+            ...target,
+            status: 'PAID',
+            overdue: false,
+            paymentMethod: body.paymentMethod,
+            paidAt: body.paidAt ?? now,
+            notes: body.notes !== undefined ? body.notes : target.notes,
+            updatedAt: now,
+          }
+          payments.set(updated.id, updated)
+          return jsonResponse(route, 200, updated)
+        }
+
+        const reopenMatch = /^\/admin\/payments\/([^/]+)\/reopen$/.exec(path)
+        if (method === 'PATCH' && reopenMatch) {
+          const target = payments.get(reopenMatch[1])
+          if (!target) {
+            return jsonResponse(route, 404, { status: 404, message: 'Cobrança não encontrada.' })
+          }
+          const updated: PaymentItem = {
+            ...target,
+            status: 'PENDING',
+            overdue: computeOverdue('PENDING', target.dueDate),
+            paymentMethod: null,
+            paidAt: null,
+            updatedAt: new Date().toISOString(),
+          }
+          payments.set(updated.id, updated)
+          return jsonResponse(route, 200, updated)
+        }
+
+        const cancelMatch = /^\/admin\/payments\/([^/]+)\/cancel$/.exec(path)
+        if (method === 'PATCH' && cancelMatch) {
+          const target = payments.get(cancelMatch[1])
+          if (!target) {
+            return jsonResponse(route, 404, { status: 404, message: 'Cobrança não encontrada.' })
+          }
+          const updated: PaymentItem = {
+            ...target,
+            status: 'CANCELED',
+            overdue: false,
+            updatedAt: new Date().toISOString(),
+          }
+          payments.set(updated.id, updated)
+          return jsonResponse(route, 200, updated)
+        }
+
+        const paymentItemMatch = /^\/admin\/payments\/([^/]+)$/.exec(path)
+        if (method === 'DELETE' && paymentItemMatch) {
+          const target = payments.get(paymentItemMatch[1])
+          if (!target) {
+            return jsonResponse(route, 404, { status: 404, message: 'Cobrança não encontrada.' })
+          }
+          payments.delete(target.id)
+          return route.fulfill({ status: 204, body: '' })
         }
       }
 
@@ -453,7 +1089,7 @@ export async function installMockApi(
             category: body.category,
             title: body.title.trim(),
             notes: body.notes.trim(),
-            createdByName: 'Personal MK',
+            createdByName: currentAuthUser.name,
             createdAt: now,
             updatedAt: now,
           }
@@ -540,25 +1176,11 @@ export async function installMockApi(
             latestAnamnesis: nextAnamnesis,
           }
           students.set(student.id, updated)
-          const historyItem: AnamnesisHistoryItem = {
-            id: nextAnamnesis.id,
-            primaryGoal: nextAnamnesis.primaryGoal,
-            primaryGoalOther: nextAnamnesis.primaryGoalOther,
-            secondaryGoal: nextAnamnesis.secondaryGoal,
-            focusBodyArea: nextAnamnesis.focusBodyArea,
-            weeklyAvailability: nextAnamnesis.weeklyAvailability,
-            intendedWeeklyFrequency: nextAnamnesis.intendedWeeklyFrequency,
-            physicalAssessment: nextAnamnesis.physicalAssessment,
-            hasHealthAlerts: nextAnamnesis.hasHealthAlerts,
-            healthAlertsCount: nextAnamnesis.healthAlertsCount,
-            healthAlerts: nextAnamnesis.healthAlerts,
-            termsVersion: nextAnamnesis.consent.termsVersion,
-            signedAt: nextAnamnesis.consent.signedAt,
-            createdAt: now,
-            updatedAt: now,
-          }
           const existingHistory = anamnesisHistoryByStudent.get(student.id) ?? []
-          anamnesisHistoryByStudent.set(student.id, [historyItem, ...existingHistory])
+          anamnesisHistoryByStudent.set(student.id, [
+            toHistoryItem(nextAnamnesis),
+            ...existingHistory,
+          ])
           return jsonResponse(route, 201, updated)
         }
       }

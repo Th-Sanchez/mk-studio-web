@@ -213,6 +213,17 @@ describe('DashboardPage', () => {
     expect(screen.getByText('Mensalidades em atraso (1)')).toBeInTheDocument()
     expect(screen.getByText('Ativos sem treino na semana (1)')).toBeInTheDocument()
 
+    // Links cruzados para Agenda e Treinos & Notas
+    expect(
+      screen.getByRole('link', { name: /registrar nota de treino para maria silva/i }),
+    ).toHaveAttribute(
+      'href',
+      `/alunos/student-1?tab=training&newNote=1&sessionDate=${buildTodayIso()}`,
+    )
+    expect(
+      screen.getByRole('link', { name: /pedro lima\s*\+ agendar/i }),
+    ).toHaveAttribute('href', '/agenda?studentId=student-2&new=1')
+
     // Check-in inline pelo card "Próximo treino"
     await user.click(screen.getByRole('button', { name: /^marcar presença$/i }))
     await waitFor(() => {

@@ -105,4 +105,20 @@ describe('AppShell', () => {
 
     expect(screen.getByRole('button', { name: /instalar aplicativo/i })).toBeInTheDocument()
   })
+
+  it('copia o link de auto-cadastro e exibe aviso de confirmação', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+
+    renderShell('/painel')
+
+    await user.click(screen.getByRole('button', { name: /copiar link de cadastro/i }))
+
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/cadastro`)
+    expect(await screen.findByText('Link de anamnese copiado.')).toBeInTheDocument()
+  })
 })
