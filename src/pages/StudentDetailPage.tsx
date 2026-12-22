@@ -42,9 +42,12 @@ import {
   type PaymentMethod,
 } from '../services/billingService'
 import {
+  createRecurringTrainingSessions,
   createTrainingSession,
   fetchStudentAttendance,
   updateSessionAttendance,
+  type CreateRecurringSessionsPayload,
+  type RecurringSessionsResponse,
   type StudentAttendanceSummary,
   type TrainingSessionItem,
   type TrainingSessionStatus,
@@ -448,6 +451,37 @@ export function StudentDetailPage() {
         return
       }
       setError(err instanceof Error ? err.message : 'Erro ao agendar sessão.')
+      throw err
+    }
+  }
+
+  async function handleCreateRecurringSessions(
+    payload: Omit<CreateRecurringSessionsPayload, 'studentId'>,
+  ): Promise<RecurringSessionsResponse> {
+    if (!student) {
+      throw new Error('Aluno não carregado.')
+    }
+    setError(null)
+    try {
+      const created = await createRecurringTrainingSessions({
+        studentId: student.id,
+        ...payload,
+      })
+      const refreshed = await fetchStudentAttendance(student.id)
+      setAttendanceSummary(refreshed)
+      const skippedSuffix =
+        created.skippedCount > 0
+          ? ` (${created.skippedCount} ${created.skippedCount === 1 ? 'conflito pulado' : 'conflitos pulados'})`
+          : ''
+      showToast(
+        `${created.createdCount} ${created.createdCount === 1 ? 'sessão recorrente agendada' : 'sessões recorrentes agendadas'}${skippedSuffix}`,
+      )
+      return created
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        throw err
+      }
+      setError(err instanceof Error ? err.message : 'Erro ao agendar série recorrente.')
       throw err
     }
   }
@@ -1133,9 +1167,11 @@ export function StudentDetailPage() {
                 updatingSessionId={updatingAttendanceId}
                 instructors={instructors}
                 availabilityHint={availabilityHint}
+                intendedWeeklyFrequency={student.latestAnamnesis?.intendedWeeklyFrequency ?? null}
                 readOnly={isInstructor}
                 initialOpenForm={sessionFormState.open}
                 onCreateSession={handleCreateSession}
+                onCreateRecurringSessions={!isInstructor ? handleCreateRecurringSessions : undefined}
                 onOpenNoteForDate={handleOpenNoteForDate}
                 onUpdateAttendance={async (
                   session: TrainingSessionItem,

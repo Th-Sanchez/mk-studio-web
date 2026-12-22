@@ -45,6 +45,7 @@ interface TrainingSessionItem {
   studentPhone: string
   instructorId: string | null
   instructorName: string | null
+  recurrenceGroupId: string | null
   sessionDate: string
   startTime: string
   endTime: string
@@ -71,6 +72,18 @@ interface CreateTrainingSessionPayload {
   sessionDate: string
   startTime: string
   endTime: string
+  notes?: string | null
+}
+
+interface CreateRecurringSessionsPayload {
+  studentId: string
+  instructorId?: string | null
+  startDate: string
+  daysOfWeek: string[]
+  weeks: number
+  startTime: string
+  endTime: string
+  skipConflicts?: boolean
   notes?: string | null
 }
 
@@ -715,6 +728,7 @@ export async function installMockApi(
             studentPhone: student.phone,
             instructorId: instructor?.id ?? null,
             instructorName: instructor?.name ?? null,
+            recurrenceGroupId: null,
             sessionDate: body.sessionDate,
             startTime: normalizeTime(body.startTime),
             endTime: normalizeTime(body.endTime),
@@ -728,6 +742,114 @@ export async function installMockApi(
           sessions.set(created.id, created)
           return jsonResponse(route, 201, created)
         }
+      }
+
+      if (method === 'POST' && path === '/admin/sessions/recurring') {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        const body = request.postDataJSON() as CreateRecurringSessionsPayload
+        const student = students.get(body.studentId)
+        if (!student) {
+          return jsonResponse(route, 404, { status: 404, message: 'Aluno não encontrado.' })
+        }
+        const instructor = body.instructorId
+          ? users.find((u) => u.id === body.instructorId) ?? null
+          : null
+        const dayNames = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']
+        const [y, m, d] = body.startDate.split('-').map(Number)
+        const start = new Date(y, m - 1, d)
+        const totalDays = body.weeks * 7
+        const groupId = `60000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`
+        const created: TrainingSessionItem[] = []
+        const skippedDates: string[] = []
+        const startTimeNorm = normalizeTime(body.startTime)
+        const endTimeNorm = normalizeTime(body.endTime)
+        const now = new Date().toISOString()
+
+        for (let i = 0; i < totalDays; i++) {
+          const dt = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)
+          if (!body.daysOfWeek.includes(dayNames[dt.getDay()])) continue
+          const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+          const hasConflict = Array.from(sessions.values()).some(
+            (s) =>
+              s.studentId === student.id &&
+              s.sessionDate === iso &&
+              s.status !== 'CANCELED' &&
+              s.startTime < endTimeNorm &&
+              s.endTime > startTimeNorm,
+          )
+          if (hasConflict) {
+            skippedDates.push(iso)
+            continue
+          }
+          const item: TrainingSessionItem = {
+            id: `40000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`,
+            studentId: student.id,
+            studentFullName: student.fullName,
+            studentPhone: student.phone,
+            instructorId: instructor?.id ?? null,
+            instructorName: instructor?.name ?? null,
+            recurrenceGroupId: groupId,
+            sessionDate: iso,
+            startTime: startTimeNorm,
+            endTime: endTimeNorm,
+            status: 'SCHEDULED',
+            notes: body.notes ?? null,
+            checkedInAt: null,
+            createdByName: currentAuthUser.name,
+            createdAt: now,
+            updatedAt: now,
+          }
+          sessions.set(item.id, item)
+          created.push(item)
+        }
+        if (skippedDates.length > 0 && !body.skipConflicts) {
+          for (const item of created) sessions.delete(item.id)
+          return jsonResponse(route, 409, {
+            status: 409,
+            message: `Conflito de horário nas datas: ${skippedDates.join(', ')}.`,
+          })
+        }
+        return jsonResponse(route, 201, {
+          recurrenceGroupId: groupId,
+          createdCount: created.length,
+          skippedCount: skippedDates.length,
+          skippedDates,
+          sessions: created,
+        })
+      }
+
+      const cancelFutureMatch = /^\/admin\/sessions\/([^/]+)\/cancel-future$/.exec(path)
+      if (method === 'POST' && cancelFutureMatch) {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        const pivot = sessions.get(cancelFutureMatch[1])
+        if (!pivot) {
+          return jsonResponse(route, 404, { status: 404, message: 'Sessão não encontrada.' })
+        }
+        const targets = pivot.recurrenceGroupId
+          ? Array.from(sessions.values()).filter(
+              (s) =>
+                s.recurrenceGroupId === pivot.recurrenceGroupId &&
+                s.sessionDate >= pivot.sessionDate &&
+                (s.status === 'SCHEDULED' || (s.id === pivot.id && s.status !== 'COMPLETED')),
+            )
+          : pivot.status !== 'COMPLETED'
+            ? [pivot]
+            : []
+        const now = new Date().toISOString()
+        const updated = targets.map((s) => {
+          const next: TrainingSessionItem = { ...s, status: 'CANCELED', checkedInAt: null, updatedAt: now }
+          sessions.set(s.id, next)
+          return next
+        })
+        return jsonResponse(route, 200, {
+          recurrenceGroupId: pivot.recurrenceGroupId,
+          canceledCount: updated.length,
+          sessions: updated,
+        })
       }
 
       const studentSessionsMatch = /^\/admin\/sessions\/students\/([^/]+)$/.exec(path)
@@ -799,6 +921,7 @@ export async function installMockApi(
             ...target,
             instructorId: instructor?.id ?? null,
             instructorName: instructor?.name ?? null,
+            recurrenceGroupId: null,
             sessionDate: body.sessionDate,
             startTime: normalizeTime(body.startTime),
             endTime: normalizeTime(body.endTime),
@@ -812,7 +935,20 @@ export async function installMockApi(
           if (currentAuthUser.role !== 'ADMIN') {
             return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
           }
-          sessions.delete(target.id)
+          const scope = url.searchParams.get('scope') || 'SINGLE'
+          if (scope === 'FUTURE' && target.recurrenceGroupId) {
+            for (const [id, item] of Array.from(sessions.entries())) {
+              if (
+                item.recurrenceGroupId === target.recurrenceGroupId &&
+                item.sessionDate >= target.sessionDate &&
+                (item.id === target.id || item.status !== 'COMPLETED')
+              ) {
+                sessions.delete(id)
+              }
+            }
+          } else {
+            sessions.delete(target.id)
+          }
           return route.fulfill({ status: 204, body: '' })
         }
       }

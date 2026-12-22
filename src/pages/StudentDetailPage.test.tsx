@@ -808,4 +808,79 @@ describe('StudentDetailPage', () => {
       expect(screen.getByText('Pago')).toBeInTheDocument()
     })
   })
+
+  it('permite agendar série recorrente inline na aba Treinos & Notas sugerindo a frequência da anamnese', async () => {
+    const detail = makeStudentDetail()
+    vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
+    vi.spyOn(studentService, 'fetchStudentAnamnesisHistory').mockResolvedValue([
+      makeHistoryItem(detail),
+    ])
+    const createdItem = {
+      id: 'session-rec-1',
+      studentId: detail.id,
+      studentFullName: detail.fullName,
+      studentPhone: detail.phone,
+      instructorId: 'user-inst-1',
+      instructorName: 'Camila Souza',
+      recurrenceGroupId: 'group-1',
+      sessionDate: '2026-12-22',
+      startTime: '08:00:00',
+      endTime: '09:00:00',
+      status: 'SCHEDULED' as const,
+      notes: null,
+      checkedInAt: null,
+      createdByName: 'Personal MK',
+      createdAt: '2026-12-21T10:00:00Z',
+      updatedAt: '2026-12-21T10:00:00Z',
+    }
+    const recurringSpy = vi
+      .spyOn(scheduleService, 'createRecurringTrainingSessions')
+      .mockResolvedValue({
+        recurrenceGroupId: 'group-1',
+        createdCount: 16,
+        skippedCount: 0,
+        skippedDates: [],
+        sessions: [createdItem],
+      })
+    vi.spyOn(scheduleService, 'fetchStudentAttendance')
+      .mockResolvedValueOnce({
+        scheduledCount: 0,
+        completedCount: 0,
+        missedCount: 0,
+        canceledCount: 0,
+        attendanceRatePercent: 0,
+        sessions: [],
+      })
+      .mockResolvedValueOnce({
+        scheduledCount: 1,
+        completedCount: 0,
+        missedCount: 0,
+        canceledCount: 0,
+        attendanceRatePercent: 0,
+        sessions: [createdItem],
+      })
+
+    const user = userEvent.setup()
+    renderDetail(detail.id)
+
+    await screen.findByText('Maria Silva')
+    await user.click(screen.getByRole('tab', { name: /treinos & notas/i }))
+    await user.click(screen.getByRole('button', { name: /agendar sessão/i }))
+    await user.click(screen.getByLabelText(/repetir semanalmente/i))
+
+    expect(screen.getByText(/sugestão da anamnese/i)).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText(/semanas/i), '4')
+    await user.click(screen.getByRole('button', { name: /agendar série/i }))
+
+    await waitFor(() => {
+      expect(recurringSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          studentId: detail.id,
+          weeks: 4,
+          skipConflicts: true,
+        }),
+      )
+      expect(screen.getByText('Recorrente')).toBeInTheDocument()
+    })
+  })
 })

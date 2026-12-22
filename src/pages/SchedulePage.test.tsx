@@ -354,4 +354,106 @@ describe('SchedulePage', () => {
       expect(screen.getAllByText('João Mendes').length).toBeGreaterThanOrEqual(1)
     })
   })
+
+  it('cria série recorrente semanal sugerindo a frequência da anamnese', async () => {
+    const todayIso = buildTodayIso()
+    const createdSeriesItem = makeSession({
+      id: 'session-rec-1',
+      recurrenceGroupId: 'group-1',
+      instructorId: 'user-2',
+      instructorName: 'Camila Souza',
+      notes: 'Série 4 semanas',
+    })
+    vi.spyOn(scheduleService, 'listTrainingSessions').mockResolvedValue([])
+    const recurringSpy = vi
+      .spyOn(scheduleService, 'createRecurringTrainingSessions')
+      .mockResolvedValue({
+        recurrenceGroupId: 'group-1',
+        createdCount: 16,
+        skippedCount: 1,
+        skippedDates: ['2026-12-25'],
+        sessions: [createdSeriesItem],
+      })
+
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/agenda']}>
+        <Routes>
+          <Route path="/agenda" element={<SchedulePage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await user.click(await screen.findByRole('button', { name: /nova sessão/i }))
+    await user.selectOptions(screen.getByLabelText(/^aluno$/i), 'student-1')
+    await user.click(screen.getByLabelText(/repetir semanalmente/i))
+
+    expect(screen.getByText(/sugestão da anamnese/i)).toHaveTextContent('4x/semana')
+    const daysGroup = screen.getByRole('group', { name: /dias da semana/i })
+    expect(within(daysGroup).getByRole('button', { name: /segunda-feira/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(within(daysGroup).getByRole('button', { name: /quarta-feira/i })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    await user.click(within(daysGroup).getByRole('button', { name: /quarta-feira/i }))
+    await user.selectOptions(screen.getByLabelText(/semanas/i), '8')
+    await user.type(screen.getByLabelText(/observações/i), 'Série 4 semanas')
+    await user.click(screen.getByRole('button', { name: /agendar série/i }))
+
+    await waitFor(() => {
+      expect(recurringSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          studentId: 'student-1',
+          startDate: todayIso,
+          weeks: 8,
+          skipConflicts: true,
+          notes: 'Série 4 semanas',
+          daysOfWeek: expect.arrayContaining(['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY']),
+        }),
+      )
+      expect(screen.getByRole('status')).toHaveTextContent(
+        '16 sessões recorrentes agendadas (1 conflito pulado).',
+      )
+      expect(screen.getAllByText('Recorrente').length).toBeGreaterThanOrEqual(1)
+    })
+  })
+
+  it('permite excluir apenas a ocorrência atual ou toda a série futura', async () => {
+    const recurring = makeSession({
+      id: 'session-rec-1',
+      recurrenceGroupId: 'group-1',
+    })
+    vi.spyOn(scheduleService, 'listTrainingSessions').mockResolvedValue([recurring])
+    const deleteSpy = vi
+      .spyOn(scheduleService, 'deleteTrainingSession')
+      .mockResolvedValue(undefined)
+
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/agenda']}>
+        <Routes>
+          <Route path="/agenda" element={<SchedulePage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const inspector = await screen.findByRole('complementary', {
+      name: /detalhes da sessão selecionada/i,
+    })
+    expect(within(inspector).getByText('Recorrente')).toBeInTheDocument()
+    await user.click(
+      within(inspector).getByRole('button', { name: /excluir sessão de maria silva/i }),
+    )
+    await user.click(within(inspector).getByRole('button', { name: /esta e futuras/i }))
+
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledWith('session-rec-1', 'FUTURE')
+      expect(
+        screen.getByText(/nenhuma sessão encontrada para este período/i),
+      ).toBeInTheDocument()
+    })
+  })
 })

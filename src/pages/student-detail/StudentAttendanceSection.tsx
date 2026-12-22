@@ -1,14 +1,22 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Calendar, Check, Clock, NotebookPen, Plus, UserCheck, UserX, X } from 'lucide-react'
+import { Calendar, Check, Clock, NotebookPen, Plus, Repeat, UserCheck, UserX, X } from 'lucide-react'
 import {
   TRAINING_SESSION_STATUS_LABELS,
+  type CreateRecurringSessionsPayload,
+  type DayOfWeekKey,
+  type RecurringSessionsResponse,
   type StudentAttendanceSummary,
   type TrainingSessionItem,
   type TrainingSessionStatus,
 } from '../../services/scheduleService'
 import type { TeamUser } from '../../services/userService'
 import { formatDateBR } from '../../utils/formatters'
+import {
+  RECURRENCE_WEEKS_OPTIONS,
+  WEEKDAY_OPTIONS,
+  suggestDaysOfWeek,
+} from '../../utils/recurrence'
 import { INPUT_CLASS, LABEL_CLASS } from './constants'
 
 export interface InlineCreateSessionPayload {
@@ -25,6 +33,7 @@ interface StudentAttendanceSectionProps {
   updatingSessionId: string | null
   instructors?: TeamUser[]
   availabilityHint?: string | null
+  intendedWeeklyFrequency?: number | null
   readOnly?: boolean
   initialOpenForm?: boolean
   onUpdateAttendance: (
@@ -32,6 +41,9 @@ interface StudentAttendanceSectionProps {
     nextStatus: TrainingSessionStatus,
   ) => Promise<void>
   onCreateSession?: (payload: InlineCreateSessionPayload) => Promise<void>
+  onCreateRecurringSessions?: (
+    payload: Omit<CreateRecurringSessionsPayload, 'studentId'>,
+  ) => Promise<RecurringSessionsResponse>
   onOpenNoteForDate?: (sessionDate: string) => void
 }
 
@@ -56,10 +68,12 @@ export function StudentAttendanceSection({
   updatingSessionId,
   instructors = [],
   availabilityHint,
+  intendedWeeklyFrequency,
   readOnly = false,
   initialOpenForm = false,
   onUpdateAttendance,
   onCreateSession,
+  onCreateRecurringSessions,
   onOpenNoteForDate,
 }: StudentAttendanceSectionProps) {
   const [showForm, setShowForm] = useState(() => !readOnly && initialOpenForm)
@@ -68,13 +82,65 @@ export function StudentAttendanceSection({
   const [endTime, setEndTime] = useState('09:00')
   const [instructorId, setInstructorId] = useState('')
   const [notes, setNotes] = useState('')
+  const [isRecurring, setIsRecurring] = useState(false)
+  const [recurrenceDays, setRecurrenceDays] = useState<DayOfWeekKey[]>(() =>
+    suggestDaysOfWeek(intendedWeeklyFrequency, getTodayIso()),
+  )
+  const [recurrenceWeeks, setRecurrenceWeeks] = useState<number>(4)
+  const [skipConflicts, setSkipConflicts] = useState(true)
+  const [localError, setLocalError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
 
   const canCreate = !readOnly && Boolean(onCreateSession)
+  const canRecur = canCreate && Boolean(onCreateRecurringSessions)
   const activeInstructors = instructors.filter((member) => member.active)
+
+  function handleToggleRecurring(checked: boolean) {
+    setIsRecurring(checked)
+    setLocalError(null)
+    if (checked) {
+      setRecurrenceDays(suggestDaysOfWeek(intendedWeeklyFrequency, sessionDate))
+    }
+  }
+
+  function toggleRecurrenceDay(day: DayOfWeekKey) {
+    setRecurrenceDays((prev) => {
+      const exists = prev.includes(day)
+      const nextSet = new Set(exists ? prev.filter((item) => item !== day) : [...prev, day])
+      return WEEKDAY_OPTIONS.map((opt) => opt.key).filter((key) => nextSet.has(key))
+    })
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    setLocalError(null)
+    if (isRecurring && onCreateRecurringSessions) {
+      if (recurrenceDays.length === 0) {
+        setLocalError('Selecione ao menos um dia da semana.')
+        return
+      }
+      setCreating(true)
+      try {
+        await onCreateRecurringSessions({
+          instructorId: instructorId || null,
+          startDate: sessionDate,
+          daysOfWeek: recurrenceDays,
+          weeks: recurrenceWeeks,
+          startTime,
+          endTime,
+          skipConflicts,
+          notes: notes.trim() || null,
+        })
+        setNotes('')
+        setIsRecurring(false)
+        setShowForm(false)
+      } catch {
+        // Erro exibido pelo componente pai
+      } finally {
+        setCreating(false)
+      }
+      return
+    }
     if (!onCreateSession) return
     setCreating(true)
     try {
@@ -151,7 +217,7 @@ export function StudentAttendanceSection({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
             <div>
               <label htmlFor="inline-session-date" className={LABEL_CLASS}>
-                Data
+                {isRecurring ? 'Data inicial' : 'Data'}
               </label>
               <input
                 id="inline-session-date"
@@ -226,6 +292,108 @@ export function StudentAttendanceSection({
             />
           </div>
 
+          {canRecur && (
+            <div className="space-y-3 rounded-lg border border-mk-rule bg-white p-3 dark:border-mk-dark-rule dark:bg-mk-dark-surface">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="inline-session-recurring"
+                  className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-mk-ink dark:text-mk-ivory"
+                >
+                  <input
+                    id="inline-session-recurring"
+                    type="checkbox"
+                    checked={isRecurring}
+                    onChange={(e) => handleToggleRecurring(e.target.checked)}
+                    className="h-4 w-4 rounded border-mk-input text-mk-ink focus:ring-mk-gold"
+                  />
+                  <Repeat className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                  <span>Repetir semanalmente</span>
+                </label>
+                {intendedWeeklyFrequency && (
+                  <span className="text-[11px] text-mk-muted dark:text-mk-dark-muted">
+                    Sugestão da anamnese:{' '}
+                    <strong className="font-mono font-medium text-mk-ink dark:text-mk-ivory">
+                      {intendedWeeklyFrequency}x/semana
+                    </strong>
+                  </span>
+                )}
+              </div>
+
+              {isRecurring && (
+                <div className="grid gap-3 pt-1 sm:grid-cols-12 sm:items-end">
+                  <div className="sm:col-span-7">
+                    <span className={LABEL_CLASS}>Dias da semana</span>
+                    <div
+                      role="group"
+                      aria-label="Dias da semana"
+                      className="flex flex-wrap gap-1.5"
+                    >
+                      {WEEKDAY_OPTIONS.map((day) => {
+                        const selected = recurrenceDays.includes(day.key)
+                        return (
+                          <button
+                            key={day.key}
+                            type="button"
+                            aria-pressed={selected}
+                            aria-label={day.fullLabel}
+                            onClick={() => toggleRecurrenceDay(day.key)}
+                            className={`h-7 rounded-lg border px-2 text-[11px] font-medium transition ${
+                              selected
+                                ? 'border-mk-ink bg-mk-ink text-white dark:border-mk-ivory dark:bg-mk-ivory dark:text-mk-ink'
+                                : 'border-mk-rule bg-white text-mk-muted hover:text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted dark:hover:text-mk-ivory'
+                            }`}
+                          >
+                            {day.shortLabel}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-5">
+                    <label htmlFor="inline-session-weeks" className={LABEL_CLASS}>
+                      Semanas
+                    </label>
+                    <select
+                      id="inline-session-weeks"
+                      value={recurrenceWeeks}
+                      onChange={(e) => setRecurrenceWeeks(Number(e.target.value))}
+                      className={INPUT_CLASS}
+                    >
+                      {RECURRENCE_WEEKS_OPTIONS.map((weeks) => (
+                        <option key={weeks} value={weeks}>
+                          {weeks} semanas
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="sm:col-span-12">
+                    <label
+                      htmlFor="inline-session-skip-conflicts"
+                      className="inline-flex cursor-pointer items-center gap-2 text-xs text-mk-muted dark:text-mk-dark-muted"
+                    >
+                      <input
+                        id="inline-session-skip-conflicts"
+                        type="checkbox"
+                        checked={skipConflicts}
+                        onChange={(e) => setSkipConflicts(e.target.checked)}
+                        className="h-3.5 w-3.5 rounded border-mk-input text-mk-ink focus:ring-mk-gold"
+                      />
+                      <span>Pular datas com conflito de horário</span>
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              {localError && (
+                <p role="alert" className="text-xs text-mk-crimson">
+                  {localError}
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="flex justify-end">
             <button
               type="submit"
@@ -233,7 +401,13 @@ export function StudentAttendanceSection({
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-mk-ink px-4 text-xs font-medium text-white transition hover:bg-mk-ink/90 disabled:opacity-50 dark:bg-mk-ivory dark:text-mk-ink dark:hover:bg-white"
             >
               <Check className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
-              <span>{creating ? 'Agendando...' : 'Confirmar sessão'}</span>
+              <span>
+                {creating
+                  ? 'Agendando...'
+                  : isRecurring
+                    ? 'Agendar série'
+                    : 'Confirmar sessão'}
+              </span>
             </button>
           </div>
         </form>
@@ -304,6 +478,12 @@ export function StudentAttendanceSection({
                     />
                     {TRAINING_SESSION_STATUS_LABELS[session.status]}
                   </span>
+                  {session.recurrenceGroupId && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-mk-rule bg-mk-surface px-2 py-0.5 text-[10px] font-medium text-mk-muted dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted">
+                      <Repeat className="h-2.5 w-2.5 text-mk-gold" aria-hidden="true" />
+                      <span>Recorrente</span>
+                    </span>
+                  )}
                   {session.instructorName && (
                     <span className="text-mk-muted dark:text-mk-dark-muted">
                       · {session.instructorName}

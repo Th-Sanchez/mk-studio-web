@@ -6,6 +6,17 @@ export type TrainingSessionStatus =
   | 'MISSED'
   | 'CANCELED'
 
+export type DayOfWeekKey =
+  | 'MONDAY'
+  | 'TUESDAY'
+  | 'WEDNESDAY'
+  | 'THURSDAY'
+  | 'FRIDAY'
+  | 'SATURDAY'
+  | 'SUNDAY'
+
+export type SessionMutationScope = 'SINGLE' | 'FUTURE'
+
 export const TRAINING_SESSION_STATUS_LABELS: Record<TrainingSessionStatus, string> = {
   SCHEDULED: 'Agendada',
   COMPLETED: 'Presente',
@@ -20,6 +31,7 @@ export interface TrainingSessionItem {
   studentPhone: string
   instructorId: string | null
   instructorName: string | null
+  recurrenceGroupId?: string | null
   sessionDate: string
   startTime: string
   endTime: string
@@ -47,6 +59,32 @@ export interface CreateTrainingSessionPayload {
   startTime: string
   endTime: string
   notes?: string | null
+}
+
+export interface CreateRecurringSessionsPayload {
+  studentId: string
+  instructorId?: string | null
+  startDate: string
+  daysOfWeek: DayOfWeekKey[]
+  weeks: number
+  startTime: string
+  endTime: string
+  skipConflicts?: boolean
+  notes?: string | null
+}
+
+export interface RecurringSessionsResponse {
+  recurrenceGroupId: string
+  createdCount: number
+  skippedCount: number
+  skippedDates: string[]
+  sessions: TrainingSessionItem[]
+}
+
+export interface SeriesCancellationResponse {
+  recurrenceGroupId: string | null
+  canceledCount: number
+  sessions: TrainingSessionItem[]
 }
 
 export interface UpdateTrainingSessionPayload {
@@ -108,6 +146,29 @@ export function createTrainingSession(
   )
 }
 
+export function createRecurringTrainingSessions(
+  payload: CreateRecurringSessionsPayload,
+): Promise<RecurringSessionsResponse> {
+  return apiRequest<RecurringSessionsResponse>(
+    '/admin/sessions/recurring',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    true,
+  )
+}
+
+export function cancelFutureTrainingSessions(
+  sessionId: string,
+): Promise<SeriesCancellationResponse> {
+  return apiRequest<SeriesCancellationResponse>(
+    `/admin/sessions/${sessionId}/cancel-future`,
+    { method: 'POST' },
+    true,
+  )
+}
+
 export function updateTrainingSession(
   sessionId: string,
   payload: UpdateTrainingSessionPayload,
@@ -136,10 +197,13 @@ export function updateSessionAttendance(
   )
 }
 
-export function deleteTrainingSession(sessionId: string): Promise<void> {
-  return apiRequest<void>(
-    `/admin/sessions/${sessionId}`,
-    { method: 'DELETE' },
-    true,
-  )
+export function deleteTrainingSession(
+  sessionId: string,
+  scope: SessionMutationScope = 'SINGLE',
+): Promise<void> {
+  const path =
+    scope === 'FUTURE'
+      ? `/admin/sessions/${sessionId}?scope=FUTURE`
+      : `/admin/sessions/${sessionId}`
+  return apiRequest<void>(path, { method: 'DELETE' }, true)
 }

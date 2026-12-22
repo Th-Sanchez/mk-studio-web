@@ -11,6 +11,7 @@ import {
   NotebookPen,
   Pencil,
   Plus,
+  Repeat,
   Trash2,
   UserCheck,
   UserX,
@@ -25,11 +26,15 @@ import {
 } from '../services/authService'
 import {
   TRAINING_SESSION_STATUS_LABELS,
+  cancelFutureTrainingSessions,
+  createRecurringTrainingSessions,
   createTrainingSession,
   deleteTrainingSession,
   listTrainingSessions,
   updateSessionAttendance,
   updateTrainingSession,
+  type DayOfWeekKey,
+  type SessionMutationScope,
   type TrainingSessionItem,
   type TrainingSessionStatus,
 } from '../services/scheduleService'
@@ -37,6 +42,11 @@ import { fetchStudents } from '../services/studentService'
 import { listTeamUsers, type TeamUser } from '../services/userService'
 import type { StudentListItem } from '../types/anamnesis'
 import { buildWhatsAppUrl, formatDateBR } from '../utils/formatters'
+import {
+  RECURRENCE_WEEKS_OPTIONS,
+  WEEKDAY_OPTIONS,
+  suggestDaysOfWeek,
+} from '../utils/recurrence'
 
 type ViewMode = 'week' | 'list'
 
@@ -159,6 +169,12 @@ export function SchedulePage() {
   const [startTime, setStartTime] = useState('08:00')
   const [endTime, setEndTime] = useState('09:00')
   const [notes, setNotes] = useState('')
+  const [isRecurring, setIsRecurring] = useState(false)
+  const [recurrenceDays, setRecurrenceDays] = useState<DayOfWeekKey[]>(() =>
+    suggestDaysOfWeek(null, toIsoDate(new Date())),
+  )
+  const [recurrenceWeeks, setRecurrenceWeeks] = useState<number>(4)
+  const [skipConflicts, setSkipConflicts] = useState(true)
   const [saving, setSaving] = useState(false)
   const [busySessionId, setBusySessionId] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
@@ -317,15 +333,46 @@ export function SchedulePage() {
   }, [instructorFilterId, instructorsById, sessions])
 
   function openCreateForm() {
+    const initialDate =
+      todayIso >= weekBounds.from && todayIso <= weekBounds.to ? todayIso : weekBounds.from
+    const studentFreq = studentsById.get(studentFilterId)?.intendedWeeklyFrequency ?? null
     setEditingSession(null)
     setSelectedStudentId(studentFilterId)
     setSelectedInstructorId(instructorFilterId)
-    setSessionDate(todayIso >= weekBounds.from && todayIso <= weekBounds.to ? todayIso : weekBounds.from)
+    setSessionDate(initialDate)
     setStartTime('08:00')
     setEndTime('09:00')
     setNotes('')
+    setIsRecurring(false)
+    setRecurrenceWeeks(4)
+    setSkipConflicts(true)
+    setRecurrenceDays(suggestDaysOfWeek(studentFreq, initialDate))
     setErrorMessage(null)
     setShowForm(true)
+  }
+
+  function handleStudentSelectChange(nextStudentId: string) {
+    setSelectedStudentId(nextStudentId)
+    if (isRecurring) {
+      const freq = studentsById.get(nextStudentId)?.intendedWeeklyFrequency ?? null
+      setRecurrenceDays(suggestDaysOfWeek(freq, sessionDate))
+    }
+  }
+
+  function handleToggleRecurring(checked: boolean) {
+    setIsRecurring(checked)
+    if (checked) {
+      const freq = studentsById.get(selectedStudentId)?.intendedWeeklyFrequency ?? null
+      setRecurrenceDays(suggestDaysOfWeek(freq, sessionDate))
+    }
+  }
+
+  function toggleRecurrenceDay(day: DayOfWeekKey) {
+    setRecurrenceDays((prev) => {
+      const exists = prev.includes(day)
+      const nextSet = new Set(exists ? prev.filter((item) => item !== day) : [...prev, day])
+      return WEEKDAY_OPTIONS.map((opt) => opt.key).filter((key) => nextSet.has(key))
+    })
   }
 
   function openEditForm(session: TrainingSessionItem) {
@@ -400,6 +447,43 @@ export function SchedulePage() {
         setFeedbackMessage(
           `Sessão de ${updated.studentFullName} atualizada para ${formatDateBR(updated.sessionDate)}.`,
         )
+      } else if (isRecurring) {
+        if (recurrenceDays.length === 0) {
+          setErrorMessage('Selecione ao menos um dia da semana.')
+          setSaving(false)
+          return
+        }
+        const created = await createRecurringTrainingSessions({
+          studentId: selectedStudentId,
+          instructorId: selectedInstructorId || null,
+          startDate: sessionDate,
+          daysOfWeek: recurrenceDays,
+          weeks: recurrenceWeeks,
+          startTime,
+          endTime,
+          skipConflicts,
+          notes: notes.trim() || null,
+        })
+        const inRange = created.sessions.filter(
+          (item) =>
+            item.sessionDate >= weekBounds.from &&
+            item.sessionDate <= weekBounds.to &&
+            (!studentFilterId || item.studentId === studentFilterId),
+        )
+        if (inRange.length > 0) {
+          setSessions((prev) => sortSessions([...prev, ...inRange]))
+          setSelectedSessionId(inRange[0].id)
+        }
+        setNotes('')
+        setIsRecurring(false)
+        closeForm()
+        const skippedSuffix =
+          created.skippedCount > 0
+            ? ` (${created.skippedCount} ${created.skippedCount === 1 ? 'conflito pulado' : 'conflitos pulados'})`
+            : ''
+        setFeedbackMessage(
+          `${created.createdCount} ${created.createdCount === 1 ? 'sessão recorrente agendada' : 'sessões recorrentes agendadas'}${skippedSuffix}.`,
+        )
       } else {
         const created = await createTrainingSession({
           studentId: selectedStudentId,
@@ -460,17 +544,57 @@ export function SchedulePage() {
     }
   }
 
-  async function handleDelete(session: TrainingSessionItem) {
+  async function handleCancelSeries(session: TrainingSessionItem) {
     setBusySessionId(session.id)
     setErrorMessage(null)
     setFeedbackMessage(null)
 
     try {
-      await deleteTrainingSession(session.id)
-      setSessions((prev) => prev.filter((s) => s.id !== session.id))
+      const result = await cancelFutureTrainingSessions(session.id)
+      const updatedById = new Map(result.sessions.map((item) => [item.id, item]))
+      setSessions((prev) => prev.map((item) => updatedById.get(item.id) ?? item))
+      setFeedbackMessage(
+        `${result.canceledCount} ${result.canceledCount === 1 ? 'ocorrência cancelada' : 'ocorrências canceladas'} na série.`,
+      )
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Não foi possível cancelar a série.',
+      )
+    } finally {
+      setBusySessionId(null)
+    }
+  }
+
+  async function handleDelete(
+    session: TrainingSessionItem,
+    scope: SessionMutationScope = 'SINGLE',
+  ) {
+    setBusySessionId(session.id)
+    setErrorMessage(null)
+    setFeedbackMessage(null)
+
+    try {
+      await deleteTrainingSession(session.id, scope)
+      setSessions((prev) => {
+        if (scope === 'FUTURE' && session.recurrenceGroupId) {
+          return prev.filter(
+            (s) =>
+              !(
+                s.recurrenceGroupId === session.recurrenceGroupId &&
+                s.sessionDate >= session.sessionDate &&
+                (s.id === session.id || s.status !== 'COMPLETED')
+              ),
+          )
+        }
+        return prev.filter((s) => s.id !== session.id)
+      })
       if (selectedSessionId === session.id) setSelectedSessionId(null)
       setConfirmDeleteId(null)
-      setFeedbackMessage(`Sessão de ${session.studentFullName} excluída.`)
+      setFeedbackMessage(
+        scope === 'FUTURE' && session.recurrenceGroupId
+          ? `Sessão de ${session.studentFullName} e futuras ocorrências excluídas.`
+          : `Sessão de ${session.studentFullName} excluída.`,
+      )
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : 'Não foi possível excluir a sessão.',
@@ -480,6 +604,7 @@ export function SchedulePage() {
     }
   }
 
+  const selectedFormStudent = studentsById.get(selectedStudentId)
   const editingInstructorMissing =
     Boolean(editingSession?.instructorId) &&
     !activeInstructors.some((member) => member.id === editingSession?.instructorId)
@@ -582,7 +707,7 @@ export function SchedulePage() {
                   required
                   disabled={Boolean(editingSession)}
                   value={selectedStudentId}
-                  onChange={(e) => setSelectedStudentId(e.target.value)}
+                  onChange={(e) => handleStudentSelectChange(e.target.value)}
                   className={INPUT_CLASS}
                 >
                   <option value="">Selecione um aluno...</option>
@@ -602,7 +727,7 @@ export function SchedulePage() {
 
               <div>
                 <label htmlFor="schedule-date" className={LABEL_CLASS}>
-                  Data da sessão
+                  {isRecurring && !editingSession ? 'Data inicial' : 'Data da sessão'}
                 </label>
                 <input
                   id="schedule-date"
@@ -682,6 +807,102 @@ export function SchedulePage() {
                 />
               </div>
 
+              {!editingSession && (
+                <div className="space-y-3 rounded-lg border border-mk-rule bg-mk-surface/50 p-3.5 sm:col-span-2 dark:border-mk-dark-rule dark:bg-mk-dark-elevated/40">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="schedule-recurring"
+                      className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-mk-ink dark:text-mk-ivory"
+                    >
+                      <input
+                        id="schedule-recurring"
+                        type="checkbox"
+                        checked={isRecurring}
+                        onChange={(e) => handleToggleRecurring(e.target.checked)}
+                        className="h-4 w-4 rounded border-mk-input text-mk-ink focus:ring-mk-gold"
+                      />
+                      <Repeat className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                      <span>Repetir semanalmente</span>
+                    </label>
+                    {selectedFormStudent?.intendedWeeklyFrequency && (
+                      <span className="text-[11px] text-mk-muted dark:text-mk-dark-muted">
+                        Sugestão da anamnese:{' '}
+                        <strong className="font-mono font-medium text-mk-ink dark:text-mk-ivory">
+                          {selectedFormStudent.intendedWeeklyFrequency}x/semana
+                        </strong>
+                      </span>
+                    )}
+                  </div>
+
+                  {isRecurring && (
+                    <div className="grid gap-3 pt-1 sm:grid-cols-12 sm:items-end">
+                      <div className="sm:col-span-7">
+                        <span className={LABEL_CLASS}>Dias da semana</span>
+                        <div
+                          role="group"
+                          aria-label="Dias da semana"
+                          className="flex flex-wrap gap-1.5"
+                        >
+                          {WEEKDAY_OPTIONS.map((day) => {
+                            const selected = recurrenceDays.includes(day.key)
+                            return (
+                              <button
+                                key={day.key}
+                                type="button"
+                                aria-pressed={selected}
+                                aria-label={day.fullLabel}
+                                onClick={() => toggleRecurrenceDay(day.key)}
+                                className={`h-8 rounded-lg border px-2.5 text-xs font-medium transition ${
+                                  selected
+                                    ? 'border-mk-ink bg-mk-ink text-white dark:border-mk-ivory dark:bg-mk-ivory dark:text-mk-ink'
+                                    : 'border-mk-rule bg-white text-mk-muted hover:text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-surface dark:text-mk-dark-muted dark:hover:text-mk-ivory'
+                                }`}
+                              >
+                                {day.shortLabel}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="sm:col-span-5">
+                        <label htmlFor="schedule-weeks" className={LABEL_CLASS}>
+                          Semanas
+                        </label>
+                        <select
+                          id="schedule-weeks"
+                          value={recurrenceWeeks}
+                          onChange={(e) => setRecurrenceWeeks(Number(e.target.value))}
+                          className={INPUT_CLASS}
+                        >
+                          {RECURRENCE_WEEKS_OPTIONS.map((weeks) => (
+                            <option key={weeks} value={weeks}>
+                              {weeks} semanas
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="sm:col-span-12">
+                        <label
+                          htmlFor="schedule-skip-conflicts"
+                          className="inline-flex cursor-pointer items-center gap-2 text-xs text-mk-muted dark:text-mk-dark-muted"
+                        >
+                          <input
+                            id="schedule-skip-conflicts"
+                            type="checkbox"
+                            checked={skipConflicts}
+                            onChange={(e) => setSkipConflicts(e.target.checked)}
+                            className="h-3.5 w-3.5 rounded border-mk-input text-mk-ink focus:ring-mk-gold"
+                          />
+                          <span>Pular datas com conflito de horário</span>
+                        </label>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex items-center justify-end gap-2 sm:col-span-2">
                 <button
                   type="button"
@@ -700,7 +921,9 @@ export function SchedulePage() {
                     ? 'Salvando...'
                     : editingSession
                       ? 'Salvar alterações'
-                      : 'Confirmar agendamento'}
+                      : isRecurring
+                        ? 'Agendar série'
+                        : 'Confirmar agendamento'}
                 </button>
               </div>
             </form>
@@ -1044,6 +1267,12 @@ export function SchedulePage() {
                           aria-hidden="true"
                         />
                       </Link>
+                      {activeSession.recurrenceGroupId && (
+                        <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-mk-rule bg-mk-surface px-2 py-0.5 text-[10px] font-medium text-mk-muted dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted">
+                          <Repeat className="h-2.5 w-2.5 text-mk-gold" aria-hidden="true" />
+                          <span>Recorrente</span>
+                        </span>
+                      )}
                       {activeSession.instructorName && (
                         <p className="text-xs text-mk-muted dark:text-mk-dark-muted">
                           Instrutor:{' '}
@@ -1151,15 +1380,49 @@ export function SchedulePage() {
                         </button>
 
                         {!isInstructor &&
-                          (confirmDeleteId === activeSession.id ? (
+                          activeSession.recurrenceGroupId &&
+                          activeSession.status === 'SCHEDULED' && (
                             <button
                               type="button"
                               disabled={isBusy}
-                              onClick={() => handleDelete(activeSession)}
-                              className="inline-flex h-8 items-center rounded-lg bg-mk-crimson px-3 text-xs font-medium text-white hover:bg-mk-crimson/90"
+                              onClick={() => handleCancelSeries(activeSession)}
+                              className="inline-flex h-8 items-center rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-muted transition hover:text-mk-ink disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted dark:hover:text-mk-ivory"
                             >
-                              Confirmar exclusão
+                              Cancelar série
                             </button>
+                          )}
+
+                        {!isInstructor &&
+                          (confirmDeleteId === activeSession.id ? (
+                            activeSession.recurrenceGroupId ? (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleDelete(activeSession, 'SINGLE')}
+                                  className="inline-flex h-8 items-center rounded-lg border border-mk-crimson/40 bg-white px-2.5 text-xs font-medium text-mk-crimson hover:bg-mk-crimson/5 dark:bg-mk-dark-elevated"
+                                >
+                                  Só esta
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleDelete(activeSession, 'FUTURE')}
+                                  className="inline-flex h-8 items-center rounded-lg bg-mk-crimson px-2.5 text-xs font-medium text-white hover:bg-mk-crimson/90"
+                                >
+                                  Esta e futuras
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleDelete(activeSession, 'SINGLE')}
+                                className="inline-flex h-8 items-center rounded-lg bg-mk-crimson px-3 text-xs font-medium text-white hover:bg-mk-crimson/90"
+                              >
+                                Confirmar exclusão
+                              </button>
+                            )
                           ) : (
                             <button
                               type="button"
@@ -1240,6 +1503,12 @@ export function SchedulePage() {
                             >
                               {session.studentFullName}
                             </Link>
+                            {session.recurrenceGroupId && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-mk-rule bg-mk-surface px-2 py-0.5 text-[10px] font-medium text-mk-muted dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted">
+                                <Repeat className="h-2.5 w-2.5 text-mk-gold" aria-hidden="true" />
+                                <span>Recorrente</span>
+                              </span>
+                            )}
                             {session.instructorName && (
                               <span className="text-xs text-mk-muted dark:text-mk-dark-muted">
                                 Instrutor: {session.instructorName}
@@ -1334,15 +1603,49 @@ export function SchedulePage() {
                           </button>
 
                           {!isInstructor &&
-                            (confirmDeleteId === session.id ? (
+                            session.recurrenceGroupId &&
+                            session.status === 'SCHEDULED' && (
                               <button
                                 type="button"
                                 disabled={isBusy}
-                                onClick={() => handleDelete(session)}
-                                className="inline-flex h-8 items-center rounded-lg bg-mk-crimson px-2.5 text-xs font-medium text-white hover:bg-mk-crimson/90"
+                                onClick={() => handleCancelSeries(session)}
+                                className="inline-flex h-8 items-center rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-muted transition hover:border-mk-ink hover:text-mk-ink disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted dark:hover:text-mk-ivory"
                               >
-                                Confirmar exclusão
+                                Cancelar série
                               </button>
+                            )}
+
+                          {!isInstructor &&
+                            (confirmDeleteId === session.id ? (
+                              session.recurrenceGroupId ? (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleDelete(session, 'SINGLE')}
+                                    className="inline-flex h-8 items-center rounded-lg border border-mk-crimson/40 bg-white px-2.5 text-xs font-medium text-mk-crimson hover:bg-mk-crimson/5 dark:bg-mk-dark-elevated"
+                                  >
+                                    Só esta
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleDelete(session, 'FUTURE')}
+                                    className="inline-flex h-8 items-center rounded-lg bg-mk-crimson px-2.5 text-xs font-medium text-white hover:bg-mk-crimson/90"
+                                  >
+                                    Esta e futuras
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleDelete(session, 'SINGLE')}
+                                  className="inline-flex h-8 items-center rounded-lg bg-mk-crimson px-2.5 text-xs font-medium text-white hover:bg-mk-crimson/90"
+                                >
+                                  Confirmar exclusão
+                                </button>
+                              )
                             ) : (
                               <button
                                 type="button"
