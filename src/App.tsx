@@ -4,6 +4,7 @@ import { SessionWatcher } from './components/SessionWatcher'
 import { BillingPage } from './pages/BillingPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
+import { GovernancePage } from './pages/GovernancePage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { RegistrationWizardPage } from './pages/RegistrationWizardPage'
@@ -68,6 +69,14 @@ export default function App() {
           element={
             <ProtectedRoute requireAdmin>
               <TeamManagementPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/governanca"
+          element={
+            <ProtectedRoute requireAdmin>
+              <GovernancePage />
             </ProtectedRoute>
           }
         />

@@ -159,6 +159,35 @@ interface MarkPaymentPaidPayload {
   notes?: string | null
 }
 
+interface AuditLogMockItem {
+  id: string
+  action: string
+  studentId: string
+  anamnesisId: string | null
+  actorUserId: string | null
+  actorEmail: string
+  actorName: string
+  actorIp: string | null
+  details: string | null
+  createdAt: string
+}
+
+interface RetentionCandidateMock {
+  studentId: string
+  fullName: string
+  inactivatedAt: string
+  daysInactive: number
+}
+
+interface RetentionPreviewMock {
+  inactiveDays: number
+  autoPurgeEnabled: boolean
+  batchSize: number
+  cutoffDate: string
+  eligibleCount: number
+  candidates: RetentionCandidateMock[]
+}
+
 export const MOCK_TERMS = {
   version: 'v1',
   title: 'TERMO DE RESPONSABILIDADE – MK STUDIO',
@@ -689,6 +718,74 @@ export async function installMockApi(
         if (body.role !== undefined) target.role = body.role
         if (body.active !== undefined) target.active = body.active
         return jsonResponse(route, 200, target)
+      }
+
+      // --- Governança LGPD (/admin/audit-logs, /admin/retention/**) ---
+      if (path === '/admin/audit-logs' && method === 'GET') {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        const studentId = url.searchParams.get('studentId')
+        const actionFilter = url.searchParams.get('action')
+        const pageParam = Number(url.searchParams.get('page') ?? '0')
+        const sizeParam = Number(url.searchParams.get('size') ?? '20')
+        const allLogs: AuditLogMockItem[] = Array.from(students.values()).map((s, idx) => ({
+          id: `90000000-0000-0000-0000-${String(idx + 1).padStart(12, '0')}`,
+          action: 'STUDENT_VIEWED',
+          studentId: s.id,
+          anamnesisId: s.latestAnamnesis?.id ?? null,
+          actorUserId: currentAuthUser.id,
+          actorEmail: currentAuthUser.email,
+          actorName: currentAuthUser.name,
+          actorIp: '127.0.0.1',
+          details: 'Acesso registrado na simulação E2E',
+          createdAt: s.updatedAt,
+        }))
+        const filtered = allLogs
+          .filter((log) => !studentId || log.studentId === studentId)
+          .filter((log) => !actionFilter || log.action === actionFilter)
+        const start = pageParam * sizeParam
+        const content = filtered.slice(start, start + sizeParam)
+        return jsonResponse(route, 200, {
+          content,
+          page: pageParam,
+          size: sizeParam,
+          totalElements: filtered.length,
+          totalPages: Math.max(1, Math.ceil(filtered.length / sizeParam)),
+        })
+      }
+
+      if (path === '/admin/retention/preview' && method === 'GET') {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        const cutoff = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString()
+        const preview: RetentionPreviewMock = {
+          inactiveDays: 365,
+          autoPurgeEnabled: false,
+          batchSize: 50,
+          cutoffDate: cutoff,
+          eligibleCount: 0,
+          candidates: [],
+        }
+        return jsonResponse(route, 200, preview)
+      }
+
+      if (path === '/admin/retention/execute' && method === 'POST') {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        const dryRun = (url.searchParams.get('dryRun') ?? 'true') !== 'false'
+        const cutoff = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString()
+        return jsonResponse(route, 200, {
+          dryRun,
+          inactiveDays: 365,
+          cutoffDate: cutoff,
+          eligibleCount: 0,
+          purgedCount: 0,
+          purgedStudentIds: [],
+          executedAt: new Date().toISOString(),
+        })
       }
 
       // --- Agenda (/admin/sessions/**) ---

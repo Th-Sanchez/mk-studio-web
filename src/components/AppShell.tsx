@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   LogOut,
   MoreHorizontal,
+  ShieldCheck,
   UserCog,
   Users,
   X,
@@ -51,6 +52,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/agenda', label: 'Agenda', Icon: Calendar },
   { to: '/financeiro', label: 'Financeiro', Icon: CircleDollarSign, adminOnly: true },
   { to: '/equipe', label: 'Equipe', Icon: UserCog, adminOnly: true },
+  { to: '/governanca', label: 'Governança', Icon: ShieldCheck, adminOnly: true },
 ]
 
 function isNavItemActive(pathname: string, item: NavItem): boolean {
@@ -83,7 +85,9 @@ export function AppShell({
   const [toast, setToast] = useState<string | null>(null)
 
   const visibleNavItems = NAV_ITEMS.filter((item) => !item.adminOnly || !isInstructor)
-  const mobilePrimaryItems = visibleNavItems.filter((item) => item.to !== '/equipe')
+  const mobilePrimaryItems = visibleNavItems.filter(
+    (item) => item.to !== '/equipe' && item.to !== '/governanca',
+  )
   const roleShortLabel = isInstructor ? 'Instrutor' : 'Admin'
 
   function showToast(message: string) {
@@ -336,7 +340,9 @@ export function AppShell({
             aria-expanded={mobileMenuOpen}
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             className={`-mt-[1px] flex flex-col items-center justify-center gap-1 border-t-2 py-2.5 text-[10px] font-medium transition ${
-              mobileMenuOpen || location.pathname === '/equipe'
+              mobileMenuOpen ||
+              location.pathname === '/equipe' ||
+              location.pathname === '/governanca'
                 ? 'border-mk-gold text-mk-ink dark:text-mk-ivory'
                 : 'border-transparent text-mk-muted hover:text-mk-ink dark:text-mk-dark-muted dark:hover:text-mk-ivory'
             }`}
@@ -386,14 +392,24 @@ export function AppShell({
 
             <div className="space-y-2">
               {!isInstructor && (
-                <Link
-                  to="/equipe"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex h-11 w-full items-center gap-3 rounded-lg border border-mk-rule bg-mk-surface px-3.5 text-sm font-medium text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
-                >
-                  <UserCog className="h-4 w-4 text-mk-muted dark:text-mk-dark-muted" aria-hidden="true" />
-                  <span>Gestão da equipe</span>
-                </Link>
+                <>
+                  <Link
+                    to="/equipe"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex h-11 w-full items-center gap-3 rounded-lg border border-mk-rule bg-mk-surface px-3.5 text-sm font-medium text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+                  >
+                    <UserCog className="h-4 w-4 text-mk-muted dark:text-mk-dark-muted" aria-hidden="true" />
+                    <span>Gestão da equipe</span>
+                  </Link>
+                  <Link
+                    to="/governanca"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex h-11 w-full items-center gap-3 rounded-lg border border-mk-rule bg-mk-surface px-3.5 text-sm font-medium text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+                  >
+                    <ShieldCheck className="h-4 w-4 text-mk-muted dark:text-mk-dark-muted" aria-hidden="true" />
+                    <span>Governança & LGPD</span>
+                  </Link>
+                </>
               )}
 
               <button

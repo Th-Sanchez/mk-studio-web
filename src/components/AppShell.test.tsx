@@ -41,10 +41,11 @@ describe('AppShell', () => {
     expect(within(desktopNav).getByRole('link', { name: 'Agenda' })).toBeInTheDocument()
     expect(within(desktopNav).getByRole('link', { name: 'Financeiro' })).toBeInTheDocument()
     expect(within(desktopNav).getByRole('link', { name: 'Equipe' })).toBeInTheDocument()
+    expect(within(desktopNav).getByRole('link', { name: 'Governança' })).toBeInTheDocument()
     expect(screen.getByText('Conteúdo principal')).toBeInTheDocument()
   })
 
-  it('oculta Financeiro e Equipe para INSTRUCTOR', () => {
+  it('oculta Financeiro, Equipe e Governança para INSTRUCTOR', () => {
     localStorage.setItem(
       'mk_studio_admin_user',
       JSON.stringify({
@@ -63,9 +64,11 @@ describe('AppShell', () => {
     expect(within(desktopNav).getByRole('link', { name: 'Agenda' })).toBeInTheDocument()
     expect(within(desktopNav).queryByRole('link', { name: 'Financeiro' })).not.toBeInTheDocument()
     expect(within(desktopNav).queryByRole('link', { name: 'Equipe' })).not.toBeInTheDocument()
+    expect(within(desktopNav).queryByRole('link', { name: 'Governança' })).not.toBeInTheDocument()
 
     const mobileNav = screen.getByRole('navigation', { name: /navegação móvel/i })
     expect(within(mobileNav).queryByRole('link', { name: 'Financeiro' })).not.toBeInTheDocument()
+    expect(within(mobileNav).queryByRole('link', { name: 'Governança' })).not.toBeInTheDocument()
   })
 
   it('abre modal de troca de senha e monta sheet mobile condicionalmente', async () => {
@@ -84,6 +87,7 @@ describe('AppShell', () => {
     await user.click(screen.getByRole('button', { name: /mais opções/i }))
     const sheet = screen.getByRole('dialog', { name: /mais opções do painel/i })
     expect(within(sheet).getByRole('link', { name: /gestão da equipe/i })).toBeInTheDocument()
+    expect(within(sheet).getByRole('link', { name: /governança & lgpd/i })).toBeInTheDocument()
     expect(within(sheet).getByRole('button', { name: /sair/i })).toBeInTheDocument()
   })
 

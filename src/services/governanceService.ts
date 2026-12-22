@@ -1,0 +1,148 @@
+import type { PagedResponse } from '../types/anamnesis'
+import { apiRequest } from './api'
+
+export type AuditAction =
+  | 'STUDENT_VIEWED'
+  | 'STUDENT_PDF_EXPORTED'
+  | 'STUDENT_DATA_EXPORTED'
+  | 'STUDENT_UPDATED'
+  | 'ASSESSMENT_UPDATED'
+  | 'REASSESSMENT_CREATED'
+  | 'STUDENT_STATUS_UPDATED'
+  | 'STUDENT_DELETED'
+  | 'STUDENT_RETENTION_PURGED'
+  | 'TRAINING_NOTE_CREATED'
+  | 'TRAINING_NOTE_UPDATED'
+  | 'TRAINING_NOTE_DELETED'
+  | 'SESSION_CREATED'
+  | 'SESSION_UPDATED'
+  | 'SESSION_ATTENDANCE_UPDATED'
+  | 'SESSION_DELETED'
+  | 'PAYMENT_CREATED'
+  | 'PAYMENT_UPDATED'
+  | 'PAYMENT_MARKED_PAID'
+  | 'PAYMENT_CANCELED'
+  | 'PAYMENT_DELETED'
+
+export const AUDIT_ACTIONS: AuditAction[] = [
+  'STUDENT_VIEWED',
+  'STUDENT_PDF_EXPORTED',
+  'STUDENT_DATA_EXPORTED',
+  'STUDENT_UPDATED',
+  'ASSESSMENT_UPDATED',
+  'REASSESSMENT_CREATED',
+  'STUDENT_STATUS_UPDATED',
+  'STUDENT_DELETED',
+  'STUDENT_RETENTION_PURGED',
+  'TRAINING_NOTE_CREATED',
+  'TRAINING_NOTE_UPDATED',
+  'TRAINING_NOTE_DELETED',
+  'SESSION_CREATED',
+  'SESSION_UPDATED',
+  'SESSION_ATTENDANCE_UPDATED',
+  'SESSION_DELETED',
+  'PAYMENT_CREATED',
+  'PAYMENT_UPDATED',
+  'PAYMENT_MARKED_PAID',
+  'PAYMENT_CANCELED',
+  'PAYMENT_DELETED',
+]
+
+export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
+  STUDENT_VIEWED: 'Ficha visualizada',
+  STUDENT_PDF_EXPORTED: 'PDF exportado',
+  STUDENT_DATA_EXPORTED: 'Dados exportados (JSON)',
+  STUDENT_UPDATED: 'Dados cadastrais atualizados',
+  ASSESSMENT_UPDATED: 'Avaliação atualizada',
+  REASSESSMENT_CREATED: 'Reavaliação registrada',
+  STUDENT_STATUS_UPDATED: 'Status do aluno alterado',
+  STUDENT_DELETED: 'Aluno excluído',
+  STUDENT_RETENTION_PURGED: 'Expurgo por retenção LGPD',
+  TRAINING_NOTE_CREATED: 'Nota de treino criada',
+  TRAINING_NOTE_UPDATED: 'Nota de treino atualizada',
+  TRAINING_NOTE_DELETED: 'Nota de treino excluída',
+  SESSION_CREATED: 'Sessão agendada',
+  SESSION_UPDATED: 'Sessão atualizada',
+  SESSION_ATTENDANCE_UPDATED: 'Presença atualizada',
+  SESSION_DELETED: 'Sessão excluída',
+  PAYMENT_CREATED: 'Cobrança criada',
+  PAYMENT_UPDATED: 'Cobrança atualizada',
+  PAYMENT_MARKED_PAID: 'Cobrança paga',
+  PAYMENT_CANCELED: 'Cobrança cancelada',
+  PAYMENT_DELETED: 'Cobrança excluída',
+}
+
+export interface AuditLogItem {
+  id: string
+  action: AuditAction
+  studentId: string
+  anamnesisId: string | null
+  actorUserId: string | null
+  actorEmail: string
+  actorName: string
+  actorIp: string | null
+  details: string | null
+  createdAt: string
+}
+
+export interface ListAuditLogsParams {
+  studentId?: string
+  action?: AuditAction | ''
+  page?: number
+  size?: number
+}
+
+export interface RetentionCandidate {
+  studentId: string
+  fullName: string
+  inactivatedAt: string
+  daysInactive: number
+}
+
+export interface RetentionPreview {
+  inactiveDays: number
+  autoPurgeEnabled: boolean
+  batchSize: number
+  cutoffDate: string
+  eligibleCount: number
+  candidates: RetentionCandidate[]
+}
+
+export interface RetentionExecutionResult {
+  dryRun: boolean
+  inactiveDays: number
+  cutoffDate: string
+  eligibleCount: number
+  purgedCount: number
+  purgedStudentIds: string[]
+  executedAt: string
+}
+
+export function fetchAuditLogs(
+  params: ListAuditLogsParams = {},
+): Promise<PagedResponse<AuditLogItem>> {
+  const query = new URLSearchParams()
+  if (params.studentId && params.studentId.trim()) {
+    query.set('studentId', params.studentId.trim())
+  }
+  if (params.action) {
+    query.set('action', params.action)
+  }
+  query.set('page', String(params.page ?? 0))
+  query.set('size', String(params.size ?? 20))
+
+  return apiRequest<PagedResponse<AuditLogItem>>(`/admin/audit-logs?${query.toString()}`, {}, true)
+}
+
+export function fetchRetentionPreview(): Promise<RetentionPreview> {
+  return apiRequest<RetentionPreview>('/admin/retention/preview', {}, true)
+}
+
+export function executeDataRetention(dryRun: boolean): Promise<RetentionExecutionResult> {
+  const flag = dryRun ? 'true' : 'false'
+  return apiRequest<RetentionExecutionResult>(
+    `/admin/retention/execute?dryRun=${flag}`,
+    { method: 'POST' },
+    true,
+  )
+}
