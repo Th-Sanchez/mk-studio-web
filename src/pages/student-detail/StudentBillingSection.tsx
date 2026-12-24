@@ -22,6 +22,7 @@ import {
   type PaymentItem,
   type PaymentMethod,
 } from '../../services/billingService'
+import type { PlanTemplateItem } from '../../services/settingsService'
 import type { UpdateStudentBillingPlanPayload } from '../../types/anamnesis'
 import { buildWhatsAppUrl, formatDateBR } from '../../utils/formatters'
 import { INPUT_CLASS, LABEL_CLASS } from './constants'
@@ -34,6 +35,7 @@ interface StudentBillingSectionProps {
   planName?: string | null
   monthlyFeeCents?: number | null
   billingDueDay?: number | null
+  planTemplates?: PlanTemplateItem[]
   updatingPaymentId: string | null
   initialOpenForm?: boolean
   initialOpenPlanForm?: boolean
@@ -76,6 +78,7 @@ export function StudentBillingSection({
   planName,
   monthlyFeeCents,
   billingDueDay,
+  planTemplates = [],
   updatingPaymentId,
   initialOpenForm = false,
   initialOpenPlanForm = false,
@@ -345,6 +348,33 @@ export function StudentBillingSection({
                   className="rounded-lg border border-mk-crimson/30 bg-mk-crimson/5 px-3 py-2 text-xs text-mk-crimson"
                 >
                   {planError}
+                </div>
+              )}
+
+              {planTemplates.length > 0 && (
+                <div>
+                  <label htmlFor="plan-catalog-picker" className={LABEL_CLASS}>
+                    Aplicar plano do catálogo (opcional)
+                  </label>
+                  <select
+                    id="plan-catalog-picker"
+                    defaultValue=""
+                    onChange={(e) => {
+                      const picked = planTemplates.find((tpl) => tpl.id === e.target.value)
+                      if (!picked) return
+                      setPlanNameInput(picked.name)
+                      setPlanAmountInput(formatCentsToInput(picked.monthlyFeeCents))
+                      setPlanDueDayInput(String(picked.defaultDueDay))
+                    }}
+                    className={INPUT_CLASS}
+                  >
+                    <option value="">Selecionar modelo salvo...</option>
+                    {planTemplates.map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.name} · {formatCurrencyBRL(tpl.monthlyFeeCents)} · dia {tpl.defaultDueDay}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
 

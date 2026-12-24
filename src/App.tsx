@@ -35,6 +35,9 @@ const ResetPasswordPage = lazy(() =>
 const SchedulePage = lazy(() =>
   import('./pages/SchedulePage').then((m) => ({ default: m.SchedulePage })),
 )
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+)
 const StudentDetailPage = lazy(() =>
   import('./pages/StudentDetailPage').then((m) => ({ default: m.StudentDetailPage })),
 )
@@ -132,6 +135,14 @@ export default function App() {
             element={
               <ProtectedRoute requireAdmin>
                 <GovernancePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/configuracoes"
+            element={
+              <ProtectedRoute requireAdmin>
+                <SettingsPage />
               </ProtectedRoute>
             }
           />

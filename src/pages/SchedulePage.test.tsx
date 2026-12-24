@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as creditsService from '../services/creditsService'
 import * as scheduleService from '../services/scheduleService'
 import type { TrainingSessionItem } from '../services/scheduleService'
+import * as settingsService from '../services/settingsService'
 import * as studentService from '../services/studentService'
 import * as userService from '../services/userService'
 import { SchedulePage } from './SchedulePage'
@@ -98,6 +99,17 @@ describe('SchedulePage', () => {
         },
       ],
       transactions: [],
+    })
+    vi.spyOn(settingsService, 'fetchStudioSettings').mockResolvedValue({
+      studioName: 'MK Studio Personal Training',
+      openingTime: '06:00:00',
+      closingTime: '21:00:00',
+      defaultSessionDurationMinutes: 60,
+      operatingDays: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'],
+      cancellationNoticeHours: 12,
+      reassessmentDueDays: 60,
+      timezone: 'America/Sao_Paulo',
+      updatedAt: '2026-12-24T13:00:00Z',
     })
     vi.spyOn(userService, 'listTeamUsers').mockResolvedValue([
       {

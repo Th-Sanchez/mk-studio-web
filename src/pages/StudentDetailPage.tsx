@@ -64,6 +64,7 @@ import {
   type TrainingSessionItem,
   type TrainingSessionStatus,
 } from '../services/scheduleService'
+import { listPlanTemplates, type PlanTemplateItem } from '../services/settingsService'
 import {
   createStudentReassessment,
   createStudentTrainingNote,
@@ -191,6 +192,7 @@ export function StudentDetailPage() {
   const [instructors, setInstructors] = useState<TeamUser[]>([])
   const [updatingAttendanceId, setUpdatingAttendanceId] = useState<string | null>(null)
   const [payments, setPayments] = useState<PaymentItem[]>([])
+  const [planTemplates, setPlanTemplates] = useState<PlanTemplateItem[]>([])
   const [updatingPaymentId, setUpdatingPaymentId] = useState<string | null>(null)
 
   const [activeTab, setActiveTab] = useState<DetailTab>(() =>
@@ -324,8 +326,11 @@ export function StudentDetailPage() {
             if (err instanceof ApiError && err.status === 401) throw err
             return [] as TeamUser[]
           }),
+      isInstructor
+        ? Promise.resolve([])
+        : listPlanTemplates(true).catch(() => [] as PlanTemplateItem[]),
     ])
-      .then(([detail, history, notes, workouts, photos, attendance, credits, studentPayments, teamUsers]) => {
+      .then(([detail, history, notes, workouts, photos, attendance, credits, studentPayments, teamUsers, activeTemplates]) => {
         if (cancelled) return
         setStudent(detail)
         setAnamnesisHistory(history)
@@ -336,6 +341,7 @@ export function StudentDetailPage() {
         setCreditsSummary(credits)
         setPayments(studentPayments)
         setInstructors(teamUsers)
+        setPlanTemplates(activeTemplates)
         syncForms(detail)
         setError(null)
       })
@@ -1451,6 +1457,7 @@ export function StudentDetailPage() {
               planName={student.planName}
               monthlyFeeCents={student.monthlyFeeCents}
               billingDueDay={student.billingDueDay}
+              planTemplates={planTemplates}
               updatingPaymentId={updatingPaymentId}
               initialOpenForm={paymentFormState.open}
               initialOpenPlanForm={paymentFormState.openPlan}

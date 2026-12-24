@@ -30,6 +30,10 @@ import {
   type StudentCreditsSummary,
 } from '../services/creditsService'
 import {
+  fetchStudioSettings,
+  type StudioSettings,
+} from '../services/settingsService'
+import {
   TRAINING_SESSION_STATUS_LABELS,
   cancelFutureTrainingSessions,
   createRecurringTrainingSessions,
@@ -154,6 +158,7 @@ export function SchedulePage() {
   const [sessions, setSessions] = useState<TrainingSessionItem[]>([])
   const [students, setStudents] = useState<StudentListItem[]>([])
   const [teamUsers, setTeamUsers] = useState<TeamUser[]>([])
+  const [studioSettings, setStudioSettings] = useState<StudioSettings | null>(null)
   const [statusFilter, setStatusFilter] = useState<TrainingSessionStatus | 'ALL'>('ALL')
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null)
 
@@ -227,10 +232,12 @@ export function SchedulePage() {
     Promise.all([
       fetchStudents({ page: 0, size: 100 }).catch(() => null),
       isInstructor ? Promise.resolve([] as TeamUser[]) : listTeamUsers().catch(() => [] as TeamUser[]),
-    ]).then(([studentsRes, usersRes]) => {
+      isInstructor ? Promise.resolve(null) : fetchStudioSettings().catch(() => null),
+    ]).then(([studentsRes, usersRes, settingsRes]) => {
       if (!active) return
       if (studentsRes) setStudents(studentsRes.content)
       setTeamUsers(usersRes)
+      setStudioSettings(settingsRes)
     })
 
     return () => {
@@ -722,6 +729,18 @@ export function SchedulePage() {
             </div>
 
             <form onSubmit={handleSubmitSession} className="grid gap-4 sm:grid-cols-2">
+              {studioSettings && (
+                <p className="text-[11px] text-mk-muted sm:col-span-2 dark:text-mk-dark-muted">
+                  Funcionamento padrão:{' '}
+                  <span className="font-mono tabular-nums">
+                    {studioSettings.openingTime.slice(0, 5)}–{studioSettings.closingTime.slice(0, 5)}
+                  </span>{' '}
+                  · Duração padrão:{' '}
+                  <span className="font-mono tabular-nums">
+                    {studioSettings.defaultSessionDurationMinutes} min
+                  </span>
+                </p>
+              )}
               <div className="sm:col-span-2">
                 <label htmlFor="schedule-student" className={LABEL_CLASS}>
                   Aluno
@@ -801,7 +820,19 @@ export function SchedulePage() {
                     type="time"
                     required
                     value={startTime}
-                    onChange={(e) => setStartTime(e.target.value)}
+                    onChange={(e) => {
+                      const nextStart = e.target.value
+                      setStartTime(nextStart)
+                      if (!editingSession && studioSettings && /^\d{2}:\d{2}$/.test(nextStart)) {
+                        const [h, m] = nextStart.split(':').map(Number)
+                        const total = h * 60 + m + studioSettings.defaultSessionDurationMinutes
+                        if (total < 24 * 60) {
+                          setEndTime(
+                            `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`,
+                          )
+                        }
+                      }
+                    }}
                     className={INPUT_CLASS}
                   />
                 </div>

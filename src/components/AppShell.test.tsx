@@ -43,6 +43,7 @@ describe('AppShell', () => {
     expect(within(desktopNav).getByRole('link', { name: 'Relatórios' })).toBeInTheDocument()
     expect(within(desktopNav).getByRole('link', { name: 'Equipe' })).toBeInTheDocument()
     expect(within(desktopNav).getByRole('link', { name: 'Governança' })).toBeInTheDocument()
+    expect(within(desktopNav).getByRole('link', { name: 'Configurações' })).toBeInTheDocument()
     expect(screen.getByText('Conteúdo principal')).toBeInTheDocument()
   })
 
@@ -67,6 +68,7 @@ describe('AppShell', () => {
     expect(within(desktopNav).queryByRole('link', { name: 'Relatórios' })).not.toBeInTheDocument()
     expect(within(desktopNav).queryByRole('link', { name: 'Equipe' })).not.toBeInTheDocument()
     expect(within(desktopNav).queryByRole('link', { name: 'Governança' })).not.toBeInTheDocument()
+    expect(within(desktopNav).queryByRole('link', { name: 'Configurações' })).not.toBeInTheDocument()
 
     const mobileNav = screen.getByRole('navigation', { name: /navegação móvel/i })
     expect(within(mobileNav).queryByRole('link', { name: 'Financeiro' })).not.toBeInTheDocument()
@@ -91,6 +93,7 @@ describe('AppShell', () => {
     expect(within(sheet).getByRole('link', { name: /relatórios gerenciais/i })).toBeInTheDocument()
     expect(within(sheet).getByRole('link', { name: /gestão da equipe/i })).toBeInTheDocument()
     expect(within(sheet).getByRole('link', { name: /governança & lgpd/i })).toBeInTheDocument()
+    expect(within(sheet).getByRole('link', { name: /configurações do estúdio/i })).toBeInTheDocument()
     expect(within(sheet).getByRole('button', { name: /sair/i })).toBeInTheDocument()
   })
 

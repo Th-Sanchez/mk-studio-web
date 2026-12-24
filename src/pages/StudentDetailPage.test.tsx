@@ -6,6 +6,7 @@ import * as billingService from '../services/billingService'
 import * as creditsService from '../services/creditsService'
 import * as evolutionPhotoService from '../services/evolutionPhotoService'
 import * as scheduleService from '../services/scheduleService'
+import * as settingsService from '../services/settingsService'
 import * as studentService from '../services/studentService'
 import * as userService from '../services/userService'
 import * as workoutService from '../services/workoutService'
@@ -141,6 +142,7 @@ describe('StudentDetailPage', () => {
         createdAt: '2026-12-01T10:00:00Z',
       },
     ])
+    vi.spyOn(settingsService, 'listPlanTemplates').mockResolvedValue([])
     vi.spyOn(studentService, 'fetchStudentTrainingNotes').mockResolvedValue([])
     vi.spyOn(workoutService, 'fetchStudentWorkouts').mockResolvedValue([])
     vi.spyOn(evolutionPhotoService, 'fetchStudentEvolutionPhotos').mockResolvedValue([])

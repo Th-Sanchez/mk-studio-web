@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   LogOut,
   MoreHorizontal,
+  Settings,
   ShieldCheck,
   UserCog,
   Users,
@@ -55,6 +56,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/relatorios', label: 'Relatórios', Icon: BarChart3, adminOnly: true },
   { to: '/equipe', label: 'Equipe', Icon: UserCog, adminOnly: true },
   { to: '/governanca', label: 'Governança', Icon: ShieldCheck, adminOnly: true },
+  { to: '/configuracoes', label: 'Configurações', Icon: Settings, adminOnly: true },
 ]
 
 function isNavItemActive(pathname: string, item: NavItem): boolean {
@@ -88,7 +90,11 @@ export function AppShell({
 
   const visibleNavItems = NAV_ITEMS.filter((item) => !item.adminOnly || !isInstructor)
   const mobilePrimaryItems = visibleNavItems.filter(
-    (item) => item.to !== '/equipe' && item.to !== '/governanca' && item.to !== '/relatorios',
+    (item) =>
+      item.to !== '/equipe' &&
+      item.to !== '/governanca' &&
+      item.to !== '/relatorios' &&
+      item.to !== '/configuracoes',
   )
   const roleShortLabel = isInstructor ? 'Instrutor' : 'Admin'
 
@@ -345,7 +351,8 @@ export function AppShell({
               mobileMenuOpen ||
               location.pathname === '/equipe' ||
               location.pathname === '/governanca' ||
-              location.pathname === '/relatorios'
+              location.pathname === '/relatorios' ||
+              location.pathname === '/configuracoes'
                 ? 'border-mk-gold text-mk-ink dark:text-mk-ivory'
                 : 'border-transparent text-mk-muted hover:text-mk-ink dark:text-mk-dark-muted dark:hover:text-mk-ivory'
             }`}
@@ -419,6 +426,14 @@ export function AppShell({
                   >
                     <ShieldCheck className="h-4 w-4 text-mk-muted dark:text-mk-dark-muted" aria-hidden="true" />
                     <span>Governança & LGPD</span>
+                  </Link>
+                  <Link
+                    to="/configuracoes"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex h-11 w-full items-center gap-3 rounded-lg border border-mk-rule bg-mk-surface px-3.5 text-sm font-medium text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+                  >
+                    <Settings className="h-4 w-4 text-mk-muted dark:text-mk-dark-muted" aria-hidden="true" />
+                    <span>Configurações do estúdio</span>
                   </Link>
                 </>
               )}

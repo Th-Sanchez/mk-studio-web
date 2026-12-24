@@ -1211,6 +1211,55 @@ export async function installMockApi(
         }
       }
 
+      // --- Configurações do Estúdio & Catálogo de Planos (/admin/settings/**) — ADMIN only ---
+      if (path === '/admin/settings' || path.startsWith('/admin/settings/')) {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        if (path === '/admin/settings' && method === 'GET') {
+          return jsonResponse(route, 200, {
+            studioName: 'MK Studio Personal Training',
+            openingTime: '06:00:00',
+            closingTime: '21:00:00',
+            defaultSessionDurationMinutes: 60,
+            operatingDays: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'],
+            cancellationNoticeHours: 12,
+            reassessmentDueDays: 60,
+            timezone: 'America/Sao_Paulo',
+            updatedAt: new Date().toISOString(),
+          })
+        }
+        if (path === '/admin/settings' && method === 'PUT') {
+          const body = request.postDataJSON() as Record<string, unknown>
+          return jsonResponse(route, 200, {
+            ...body,
+            timezone: 'America/Sao_Paulo',
+            updatedAt: new Date().toISOString(),
+          })
+        }
+        if (path === '/admin/settings/plans' && method === 'GET') {
+          return jsonResponse(route, 200, [])
+        }
+        if (path === '/admin/settings/plans' && method === 'POST') {
+          const body = request.postDataJSON() as Record<string, unknown>
+          return jsonResponse(route, 201, {
+            id: `97000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`,
+            active: true,
+            displayOrder: 0,
+            ...body,
+            createdAt: new Date().toISOString(),
+          })
+        }
+        if (/^\/admin\/settings\/plans\/[^/]+$/.test(path) && method === 'PUT') {
+          const id = path.split('/').pop()
+          const body = request.postDataJSON() as Record<string, unknown>
+          return jsonResponse(route, 200, { id, ...body, createdAt: new Date().toISOString() })
+        }
+        if (/^\/admin\/settings\/plans\/[^/]+$/.test(path) && method === 'DELETE') {
+          return route.fulfill({ status: 204, body: '' })
+        }
+      }
+
       // --- Agenda (/admin/sessions/**) ---
       if (path === '/admin/sessions') {
         if (method === 'GET') {
