@@ -70,6 +70,7 @@ import {
   updateStudent,
   updateStudentAssessment,
   updateStudentBillingPlan,
+  updateStudentCommunicationsOptIn,
   updateStudentStatus,
   updateStudentTrainingNote,
 } from '../services/studentService'
@@ -1441,6 +1442,24 @@ export function StudentDetailPage() {
               onExportDataJson={handleExportDataJson}
               exportingDataJson={exportingDataJson}
               allowExport={!isInstructor}
+              communicationsOptIn={student.communicationsOptIn ?? true}
+              onToggleCommunicationsOptIn={async (optIn) => {
+                try {
+                  const updated = await updateStudentCommunicationsOptIn(student.id, optIn)
+                  setStudent(updated)
+                  showToast(
+                    optIn
+                      ? 'Lembretes automáticos ativados para o aluno'
+                      : 'Lembretes automáticos pausados (opt-out LGPD)',
+                  )
+                } catch (err) {
+                  setError(
+                    err instanceof Error
+                      ? err.message
+                      : 'Erro ao atualizar preferência de lembretes.',
+                  )
+                }
+              }}
             />
           )}
         </div>

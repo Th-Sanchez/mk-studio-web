@@ -37,6 +37,7 @@ export type AuditAction =
   | 'STUDENT_WORKOUT_COMPLETED'
   | 'STUDENT_SESSION_CHANGE_REQUESTED'
   | 'PAYMENT_PIX_ISSUED'
+  | 'COMMUNICATIONS_OPT_IN_UPDATED'
 
 export const AUDIT_ACTIONS: AuditAction[] = [
   'STUDENT_VIEWED',
@@ -74,6 +75,7 @@ export const AUDIT_ACTIONS: AuditAction[] = [
   'STUDENT_WORKOUT_COMPLETED',
   'STUDENT_SESSION_CHANGE_REQUESTED',
   'PAYMENT_PIX_ISSUED',
+  'COMMUNICATIONS_OPT_IN_UPDATED',
 ]
 
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
@@ -112,6 +114,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   STUDENT_WORKOUT_COMPLETED: 'Treino concluído pelo aluno',
   STUDENT_SESSION_CHANGE_REQUESTED: 'Solicitação de falta/remarcação',
   PAYMENT_PIX_ISSUED: 'QR Code Pix gerado',
+  COMMUNICATIONS_OPT_IN_UPDATED: 'Preferência de lembretes (LGPD)',
 }
 
 export interface AuditLogItem {

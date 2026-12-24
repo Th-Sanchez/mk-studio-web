@@ -10,6 +10,7 @@ import type {
   RetentionExecutionResult,
   RetentionPreview,
 } from '../services/governanceService'
+import * as reminderService from '../services/reminderService'
 import * as studentService from '../services/studentService'
 import type { PagedResponse, StudentListItem } from '../types/anamnesis'
 import { GovernancePage } from './GovernancePage'
@@ -335,5 +336,93 @@ describe('GovernancePage', () => {
     expect(await screen.findByText('Painel Inicial')).toBeInTheDocument()
     expect(fetchLogsSpy).not.toHaveBeenCalled()
     expect(fetchPreviewSpy).not.toHaveBeenCalled()
+  })
+
+  it('exibe aba Lembretes & Evasão com fila de risco, histórico e execução de disparos', async () => {
+    vi.spyOn(governanceService, 'fetchAuditLogs').mockResolvedValue(makeAuditPage([]))
+    vi.spyOn(governanceService, 'fetchRetentionPreview').mockResolvedValue(
+      makePreview({ eligibleCount: 0, candidates: [] }),
+    )
+    vi.spyOn(reminderService, 'fetchChurnRiskStudents').mockResolvedValue([
+      {
+        studentId: 'student-1',
+        fullName: 'Maria Silva',
+        phone: '11987654321',
+        lastCompletedSessionDate: '2026-12-01',
+        daysWithoutAttendance: 23,
+        hasUpcomingSession: false,
+        communicationsOptIn: true,
+      },
+    ])
+    const dispatchesSpy = vi
+      .spyOn(reminderService, 'fetchReminderDispatches')
+      .mockResolvedValue({
+        content: [
+          {
+            id: 'disp-1',
+            studentId: 'student-1',
+            studentFullName: 'Maria Silva',
+            reminderType: 'PAYMENT_DUE_D2',
+            channel: 'WHATSAPP',
+            recipient: '11987654321',
+            referenceDate: '2026-12-24',
+            referenceEntityId: 'pay-1',
+            status: 'SENT',
+            messagePreview: 'Lembrete Pix enviado',
+            errorMessage: null,
+            dispatchedAt: '2026-12-24T08:00:00Z',
+          },
+          {
+            id: 'disp-2',
+            studentId: 'student-2',
+            studentFullName: 'João Pedro',
+            reminderType: 'SESSION_D1',
+            channel: 'WHATSAPP',
+            recipient: '11900001111',
+            referenceDate: '2026-12-24',
+            referenceEntityId: 'sess-1',
+            status: 'SKIPPED_OPT_OUT',
+            messagePreview: null,
+            errorMessage: null,
+            dispatchedAt: '2026-12-24T08:00:00Z',
+          },
+        ],
+        page: 0,
+        size: 20,
+        totalElements: 2,
+        totalPages: 1,
+      })
+    const runSpy = vi.spyOn(reminderService, 'runReminders').mockResolvedValue({
+      dryRun: false,
+      referenceDate: '2026-12-24',
+      sentCount: 1,
+      skippedOptOutCount: 1,
+      skippedDuplicateCount: 0,
+      failedCount: 0,
+      churnRiskCount: 1,
+    })
+
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/governanca']}>
+        <Routes>
+          <Route path="/governanca" element={<GovernancePage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await user.click(await screen.findByRole('tab', { name: /lembretes & evasão/i }))
+
+    expect(await screen.findByText('Fila de risco de evasão (1)')).toBeInTheDocument()
+    expect(screen.getByText('23 dias')).toBeInTheDocument()
+    expect(screen.getByText('Lembrete Pix enviado')).toBeInTheDocument()
+    expect(screen.getAllByText('Pulado (Opt-out LGPD)').length).toBeGreaterThanOrEqual(1)
+
+    await user.click(screen.getByRole('button', { name: /executar disparos agora/i }))
+    await waitFor(() => {
+      expect(runSpy).toHaveBeenCalledWith(false)
+      expect(screen.getByText(/disparos executados:/i)).toBeInTheDocument()
+      expect(dispatchesSpy).toHaveBeenCalledTimes(2)
+    })
   })
 })

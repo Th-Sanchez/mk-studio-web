@@ -138,6 +138,20 @@ export function updateStudentBillingPlan(
   )
 }
 
+export function updateStudentCommunicationsOptIn(
+  id: string,
+  optIn: boolean,
+): Promise<StudentDetail> {
+  return apiRequest<StudentDetail>(
+    `/admin/students/${id}/communications-opt-in`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ optIn }),
+    },
+    true,
+  )
+}
+
 export function deleteStudent(id: string): Promise<void> {
   return apiRequest<void>(`/admin/students/${id}`, { method: 'DELETE' }, true)
 }

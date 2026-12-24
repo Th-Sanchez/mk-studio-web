@@ -227,6 +227,7 @@ export interface StudentListItem {
   planName?: string | null
   monthlyFeeCents?: number | null
   billingDueDay?: number | null
+  communicationsOptIn?: boolean
 }
 
 export interface PagedResponse<T> {
@@ -253,6 +254,7 @@ export interface StudentDetail {
   planName?: string | null
   monthlyFeeCents?: number | null
   billingDueDay?: number | null
+  communicationsOptIn?: boolean
   latestAnamnesis: {
     id: string
     medicalHistory: MedicalHistory

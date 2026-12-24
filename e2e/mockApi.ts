@@ -891,6 +891,60 @@ export async function installMockApi(
         })
       }
 
+      // --- Lembretes automáticos & Risco de evasão (/admin/reminders/**) ---
+      if (path === '/admin/reminders/churn-risk' && method === 'GET') {
+        const days = Number(url.searchParams.get('days') ?? '14')
+        const firstStudent = Array.from(students.values()).find((s) => s.status === 'ACTIVE')
+        const riskList =
+          firstStudent && days <= 18
+            ? [
+                {
+                  studentId: firstStudent.id,
+                  fullName: firstStudent.fullName,
+                  phone: firstStudent.phone,
+                  lastCompletedSessionDate: new Date(Date.now() - 18 * 86_400_000)
+                    .toISOString()
+                    .slice(0, 10),
+                  daysWithoutAttendance: 18,
+                  hasUpcomingSession: false,
+                  communicationsOptIn: firstStudent.communicationsOptIn ?? true,
+                },
+              ]
+            : []
+        return jsonResponse(route, 200, riskList)
+      }
+
+      if (path === '/admin/reminders/dispatches' && method === 'GET') {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        const pageParam = Number(url.searchParams.get('page') ?? '0')
+        const sizeParam = Number(url.searchParams.get('size') ?? '20')
+        return jsonResponse(route, 200, {
+          content: [],
+          page: pageParam,
+          size: sizeParam,
+          totalElements: 0,
+          totalPages: 0,
+        })
+      }
+
+      if (path === '/admin/reminders/run' && method === 'POST') {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        const dryRun = (url.searchParams.get('dryRun') ?? 'true') !== 'false'
+        return jsonResponse(route, 200, {
+          dryRun,
+          referenceDate: new Date().toISOString().slice(0, 10),
+          sentCount: 1,
+          skippedOptOutCount: 0,
+          skippedDuplicateCount: 0,
+          failedCount: 0,
+          churnRiskCount: 1,
+        })
+      }
+
       // --- Agenda (/admin/sessions/**) ---
       if (path === '/admin/sessions') {
         if (method === 'GET') {
@@ -1434,6 +1488,7 @@ export async function installMockApi(
             planName: s.planName ?? null,
             monthlyFeeCents: s.monthlyFeeCents ?? null,
             billingDueDay: s.billingDueDay ?? null,
+            communicationsOptIn: s.communicationsOptIn ?? true,
           }))
 
         return jsonResponse(route, 200, {
@@ -1935,6 +1990,25 @@ export async function installMockApi(
           planName: body.monthlyFeeCents ? (body.planName?.trim() || 'Plano Mensal') : null,
           monthlyFeeCents: body.monthlyFeeCents ?? null,
           billingDueDay: body.billingDueDay ?? null,
+          updatedAt: new Date().toISOString(),
+        }
+        students.set(student.id, updated)
+        return jsonResponse(route, 200, updated)
+      }
+
+      const optInMatch = /^\/admin\/students\/([^/]+)\/communications-opt-in$/.exec(path)
+      if (method === 'PATCH' && optInMatch) {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        const student = students.get(optInMatch[1])
+        if (!student) {
+          return jsonResponse(route, 404, { status: 404, message: 'Aluno não encontrado.' })
+        }
+        const body = request.postDataJSON() as { optIn: boolean }
+        const updated: StudentDetail = {
+          ...student,
+          communicationsOptIn: Boolean(body.optIn),
           updatedAt: new Date().toISOString(),
         }
         students.set(student.id, updated)

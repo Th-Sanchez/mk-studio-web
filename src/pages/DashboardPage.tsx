@@ -24,6 +24,10 @@ import {
   type PaymentItem,
 } from '../services/billingService'
 import {
+  fetchChurnRiskStudents,
+  type ChurnRiskStudent,
+} from '../services/reminderService'
+import {
   TRAINING_SESSION_STATUS_LABELS,
   listTrainingSessions,
   updateSessionAttendance,
@@ -130,6 +134,8 @@ export function DashboardPage() {
   const [billing, setBilling] = useState<MonthlyBillingSummary | null>(null)
   const [reassessmentsDue, setReassessmentsDue] = useState<ReassessmentDueStudent[]>([])
   const [reassessmentFilter, setReassessmentFilter] = useState<'60' | '90'>('60')
+  const [churnRisk, setChurnRisk] = useState<ChurnRiskStudent[]>([])
+  const [churnFilter, setChurnFilter] = useState<'14' | '30'>('14')
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)
@@ -142,7 +148,7 @@ export function DashboardPage() {
 
     async function loadDashboard() {
       try {
-        const [summaryRes, newRes, activeRes, sessionsRes, billingRes, dueRes] = await Promise.all([
+        const [summaryRes, newRes, activeRes, sessionsRes, billingRes, dueRes, churnRes] = await Promise.all([
           fetchStudentsSummary().catch((err: unknown) => {
             if (err instanceof ApiError && err.status === 401) throw err
             return null
@@ -169,6 +175,10 @@ export function DashboardPage() {
             if (err instanceof ApiError && err.status === 401) throw err
             return [] as ReassessmentDueStudent[]
           }),
+          fetchChurnRiskStudents().catch((err: unknown) => {
+            if (err instanceof ApiError && err.status === 401) throw err
+            return [] as ChurnRiskStudent[]
+          }),
         ])
 
         if (cancelled) return
@@ -178,6 +188,7 @@ export function DashboardPage() {
         setSessions(sessionsRes)
         setBilling(billingRes)
         setReassessmentsDue(dueRes)
+        setChurnRisk(churnRes)
         setErrorMessage(null)
       } catch (err) {
         if (cancelled) return
@@ -1146,6 +1157,94 @@ export function DashboardPage() {
                             >
                               {isInstructor ? 'Ver ficha' : 'Reavaliar'}
                             </Link>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )
+            })()}
+
+            {/* Risco de evasão (14+/30+ dias sem presença) */}
+            {churnRisk.length > 0 && (() => {
+              const filteredRisk =
+                churnFilter === '30'
+                  ? churnRisk.filter((c) => c.daysWithoutAttendance >= 30)
+                  : churnRisk
+              return (
+                <section
+                  aria-label="Risco de evasão"
+                  className="rounded-xl border border-mk-rule bg-white p-5 dark:border-mk-dark-rule dark:bg-mk-dark-surface"
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h2 className="font-display text-base font-medium text-mk-ink dark:text-mk-ivory">
+                        Risco de evasão
+                      </h2>
+                      <p className="mt-0.5 text-xs text-mk-muted dark:text-mk-dark-muted">
+                        Alunos ativos sem presença registrada há {churnFilter}+ dias.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {(['14', '30'] as const).map((days) => (
+                        <button
+                          key={days}
+                          type="button"
+                          aria-pressed={churnFilter === days}
+                          onClick={() => setChurnFilter(days)}
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                            churnFilter === days
+                              ? 'border-mk-ink bg-mk-ink text-white dark:border-mk-gold dark:bg-mk-gold dark:text-mk-ink'
+                              : 'border-mk-rule bg-white text-mk-muted hover:text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted'
+                          }`}
+                        >
+                          {days}+ dias
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {filteredRisk.length === 0 ? (
+                    <p className="mt-3 text-xs text-mk-muted dark:text-mk-dark-muted">
+                      Nenhum aluno com {churnFilter}+ dias sem presença.
+                    </p>
+                  ) : (
+                    <ul className="mt-3 divide-y divide-mk-rule dark:divide-mk-dark-rule">
+                      {filteredRisk.slice(0, 5).map((item) => (
+                        <li
+                          key={item.studentId}
+                          className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0">
+                            <Link
+                              to={`/alunos/${item.studentId}`}
+                              className="truncate text-sm font-medium text-mk-ink hover:text-mk-gold-text dark:text-mk-ivory dark:hover:text-mk-gold"
+                            >
+                              {item.fullName}
+                            </Link>
+                            <p className="text-xs text-mk-muted dark:text-mk-dark-muted">
+                              {item.lastCompletedSessionDate
+                                ? `Última presença: ${formatDateBR(item.lastCompletedSessionDate)}`
+                                : 'Sem presença registrada'}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-xs font-medium text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+                              {item.daysWithoutAttendance} dias
+                            </span>
+                            <a
+                              href={buildWhatsAppUrl(
+                                item.phone,
+                                `Olá ${item.fullName.split(' ')[0]}! Sentimos sua falta no MK STUDIO. Vamos agendar seu próximo treino?`,
+                              )}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-emerald hover:border-mk-emerald/50 dark:border-mk-dark-rule dark:bg-mk-dark-elevated"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                              WhatsApp
+                            </a>
                           </div>
                         </li>
                       ))}

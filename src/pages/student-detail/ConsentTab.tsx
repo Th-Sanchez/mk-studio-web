@@ -9,6 +9,9 @@ interface ConsentTabProps {
   onExportDataJson: () => void
   exportingDataJson: boolean
   allowExport?: boolean
+  communicationsOptIn?: boolean
+  onToggleCommunicationsOptIn?: (optIn: boolean) => Promise<void>
+  savingOptIn?: boolean
 }
 
 export function ConsentTab({
@@ -16,6 +19,9 @@ export function ConsentTab({
   onExportDataJson,
   exportingDataJson,
   allowExport = true,
+  communicationsOptIn = true,
+  onToggleCommunicationsOptIn,
+  savingOptIn = false,
 }: ConsentTabProps) {
   return (
     <div className="space-y-4 rounded-[4px] bg-white p-5 shadow-[0_2px_14px_rgba(0,0,0,0.04)] dark:border dark:border-white/12 dark:bg-mk-charcoal">
@@ -62,6 +68,29 @@ export function ConsentTab({
           />
         </div>
       </div>
+
+      {allowExport && onToggleCommunicationsOptIn && (
+        <div className="border-t border-mk-hairline pt-4 dark:border-white/10">
+          <label className="flex cursor-pointer items-start justify-between gap-4 rounded-[4px] bg-mk-alabaster p-4 dark:bg-mk-elevated">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-black dark:text-mk-ivory">
+                Lembretes automáticos (LGPD)
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-mk-stone dark:text-mk-stone-dark">
+                Autoriza o envio automático de lembretes de sessões (D-1) e vencimentos Pix
+                (D-2 / D+3) para este aluno.
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={communicationsOptIn}
+              disabled={savingOptIn}
+              onChange={(e) => void onToggleCommunicationsOptIn(e.target.checked)}
+              className="mt-1 h-4 w-4 shrink-0 accent-mk-gold"
+            />
+          </label>
+        </div>
+      )}
 
       {allowExport && (
         <div className="border-t border-mk-hairline pt-4 dark:border-white/10">

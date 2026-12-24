@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowUpRight,
+  BellRing,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -13,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { AppShell } from '../components/AppShell'
+import { RemindersTab } from './governance/RemindersTab'
 import { ApiError } from '../services/api'
 import { clearLocalSession } from '../services/authService'
 import {
@@ -30,7 +32,7 @@ import { fetchStudents } from '../services/studentService'
 import type { PagedResponse, StudentListItem } from '../types/anamnesis'
 import { formatDateBR, formatDateTimeBR } from '../utils/formatters'
 
-type GovernanceTab = 'audit' | 'retention'
+type GovernanceTab = 'audit' | 'retention' | 'reminders'
 
 const PAGE_SIZE = 20
 
@@ -389,6 +391,23 @@ export function GovernancePage() {
               {eligibleCount}
             </span>
           )}
+        </button>
+
+        <button
+          id="tab-lembretes"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'reminders'}
+          aria-controls="panel-lembretes"
+          onClick={() => setActiveTab('reminders')}
+          className={`relative -mb-[1px] flex items-center gap-2 border-b-2 px-1 py-3 text-sm transition ${
+            activeTab === 'reminders'
+              ? 'border-mk-gold font-medium text-mk-ink dark:text-mk-ivory'
+              : 'border-transparent font-normal text-mk-muted hover:text-mk-ink dark:text-mk-dark-muted dark:hover:text-mk-ivory'
+          }`}
+        >
+          <BellRing className="h-4 w-4" aria-hidden="true" />
+          <span>Lembretes & Evasão</span>
         </button>
       </div>
 
@@ -884,6 +903,9 @@ export function GovernancePage() {
           </div>
         </section>
       )}
+
+      {/* Tab 3: Lembretes & Evasão */}
+      {activeTab === 'reminders' && <RemindersTab />}
     </AppShell>
   )
 }

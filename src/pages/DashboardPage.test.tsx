@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as billingService from '../services/billingService'
 import type { MonthlyBillingSummary, PaymentItem } from '../services/billingService'
+import * as reminderService from '../services/reminderService'
 import * as scheduleService from '../services/scheduleService'
 import type { TrainingSessionItem } from '../services/scheduleService'
 import * as studentService from '../services/studentService'
@@ -170,6 +171,7 @@ describe('DashboardPage', () => {
       withHealthAlertsCount: 1,
     })
     vi.spyOn(studentService, 'fetchReassessmentsDue').mockResolvedValue([])
+    vi.spyOn(reminderService, 'fetchChurnRiskStudents').mockResolvedValue([])
 
     vi.spyOn(studentService, 'fetchStudents').mockImplementation(async (params) => {
       if (params?.status === 'NEW') {
@@ -331,5 +333,41 @@ describe('DashboardPage', () => {
     await user.click(screen.getByRole('button', { name: /90\+ dias \(1\)/i }))
     expect(screen.getByText('Carlos Vencido 90')).toBeInTheDocument()
     expect(screen.queryByText('Ana Vencida 70')).not.toBeInTheDocument()
+  })
+
+  it('exibe card de risco de evasão com filtro 14+/30+ dias e link WhatsApp', async () => {
+    vi.spyOn(scheduleService, 'listTrainingSessions').mockResolvedValue([])
+    vi.spyOn(billingService, 'fetchMonthlyBilling').mockResolvedValue(makeBilling([]))
+    vi.spyOn(reminderService, 'fetchChurnRiskStudents').mockResolvedValue([
+      {
+        studentId: 'student-35',
+        fullName: 'Rafael Ausente',
+        phone: '11944445555',
+        lastCompletedSessionDate: '2026-11-19',
+        daysWithoutAttendance: 35,
+        hasUpcomingSession: false,
+        communicationsOptIn: true,
+      },
+      {
+        studentId: 'student-18',
+        fullName: 'Bruna Ausente',
+        phone: '11955556666',
+        lastCompletedSessionDate: '2026-12-06',
+        daysWithoutAttendance: 18,
+        hasUpcomingSession: false,
+        communicationsOptIn: true,
+      },
+    ])
+
+    const user = userEvent.setup()
+    renderDashboard()
+
+    expect(await screen.findByText('Risco de evasão')).toBeInTheDocument()
+    expect(screen.getByText('Rafael Ausente')).toBeInTheDocument()
+    expect(screen.getByText('Bruna Ausente')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '30+ dias' }))
+    expect(screen.getByText('Rafael Ausente')).toBeInTheDocument()
+    expect(screen.queryByText('Bruna Ausente')).not.toBeInTheDocument()
   })
 })
