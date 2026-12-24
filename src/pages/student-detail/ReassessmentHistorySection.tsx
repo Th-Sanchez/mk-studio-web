@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { Calendar, History, Loader2, Plus, X } from 'lucide-react'
 import {
+  BODY_PERIMETRY_FIELDS,
+  EMPTY_BODY_PERIMETRY,
   PRIMARY_GOAL_LABELS,
   type AnamnesisHistoryItem,
+  type BodyPerimetry,
   type CreateReassessmentPayload,
   type PrimaryGoal,
   type StudentDetail,
@@ -86,7 +89,8 @@ export function ReassessmentHistorySection({
       form.muscleMassKg !== null ||
       Boolean(form.bloodPressure?.trim()) ||
       form.restingHeartRate !== null ||
-      Boolean(form.professionalNotes?.trim())
+      Boolean(form.professionalNotes?.trim()) ||
+      Boolean(form.perimetry && Object.values(form.perimetry).some((v) => v !== null))
 
     if (!hasMetric) {
       setValidationError(
@@ -312,6 +316,50 @@ export function ReassessmentHistorySection({
                 }
                 className={INPUT_CLASS}
               />
+            </div>
+          </div>
+
+          <div className="space-y-2 rounded-lg border border-mk-rule bg-white/70 p-3 dark:border-mk-dark-rule dark:bg-mk-dark-surface/60">
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-mk-muted dark:text-mk-dark-muted">
+              Perimetria Corporal (cm) — opcional
+            </p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {BODY_PERIMETRY_FIELDS.map((field) => (
+                <div key={field.key}>
+                  <label
+                    htmlFor={`reassessment-perimetry-${field.key}`}
+                    className={LABEL_CLASS}
+                  >
+                    {field.label} (cm)
+                  </label>
+                  <input
+                    id={`reassessment-perimetry-${field.key}`}
+                    type="number"
+                    step="0.1"
+                    min="10"
+                    max="250"
+                    inputMode="decimal"
+                    placeholder="—"
+                    value={form.perimetry?.[field.key] ?? ''}
+                    onChange={(e) => {
+                      const val = parseOptionalNumber(e.target.value)
+                      setForm((prev) => {
+                        const next: BodyPerimetry = {
+                          ...EMPTY_BODY_PERIMETRY,
+                          ...(prev.perimetry ?? {}),
+                          [field.key]: val,
+                        }
+                        const hasAny = Object.values(next).some((v) => v !== null)
+                        return {
+                          ...prev,
+                          perimetry: hasAny ? next : null,
+                        }
+                      })
+                    }}
+                    className={`${INPUT_CLASS} font-mono`}
+                  />
+                </div>
+              ))}
             </div>
           </div>
 
@@ -565,6 +613,24 @@ export function ReassessmentHistorySection({
                     </span>
                   </div>
                 </div>
+
+                {pa.perimetry &&
+                  BODY_PERIMETRY_FIELDS.some((f) => pa.perimetry?.[f.key] != null) && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {BODY_PERIMETRY_FIELDS.map((field) => {
+                        const val = pa.perimetry?.[field.key]
+                        if (val == null) return null
+                        return (
+                          <span
+                            key={field.key}
+                            className="rounded border border-mk-rule bg-white px-2 py-0.5 font-mono text-[10px] text-mk-ink dark:border-mk-dark-rule dark:bg-mk-charcoal dark:text-mk-ivory"
+                          >
+                            {field.label}: {val} cm
+                          </span>
+                        )
+                      })}
+                    </div>
+                  )}
 
                 {pa.professionalNotes && (
                   <p className="mt-2.5 rounded-[3px] bg-white px-3 py-2 text-xs leading-relaxed text-mk-stone dark:bg-mk-charcoal dark:text-mk-stone-dark">

@@ -138,7 +138,8 @@ async function tryRefreshSession(): Promise<boolean> {
 
 function buildRequestHeaders(options: RequestInit, withJsonContentType: boolean): Headers {
   const headers = new Headers(options.headers)
-  if (withJsonContentType && !headers.has('Content-Type') && options.body) {
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
+  if (withJsonContentType && !isFormData && !headers.has('Content-Type') && options.body) {
     headers.set('Content-Type', 'application/json')
   }
   const method = (options.method ?? 'GET').toUpperCase()

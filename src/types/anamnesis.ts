@@ -97,6 +97,45 @@ export interface EmergencyContactData {
   phone: string
 }
 
+export interface BodyPerimetry {
+  chestCm: number | null
+  waistCm: number | null
+  abdomenCm: number | null
+  hipCm: number | null
+  rightArmCm: number | null
+  leftArmCm: number | null
+  rightThighCm: number | null
+  leftThighCm: number | null
+  calfCm: number | null
+}
+
+export const EMPTY_BODY_PERIMETRY: BodyPerimetry = {
+  chestCm: null,
+  waistCm: null,
+  abdomenCm: null,
+  hipCm: null,
+  rightArmCm: null,
+  leftArmCm: null,
+  rightThighCm: null,
+  leftThighCm: null,
+  calfCm: null,
+}
+
+export const BODY_PERIMETRY_FIELDS: Array<{
+  key: keyof BodyPerimetry
+  label: string
+}> = [
+  { key: 'chestCm', label: 'Tórax' },
+  { key: 'waistCm', label: 'Cintura' },
+  { key: 'abdomenCm', label: 'Abdômen' },
+  { key: 'hipCm', label: 'Quadril' },
+  { key: 'rightArmCm', label: 'Braço D' },
+  { key: 'leftArmCm', label: 'Braço E' },
+  { key: 'rightThighCm', label: 'Coxa D' },
+  { key: 'leftThighCm', label: 'Coxa E' },
+  { key: 'calfCm', label: 'Panturrilha' },
+]
+
 export interface PhysicalAssessmentInput {
   weightKg: number | null
   heightCm: number | null
@@ -104,6 +143,7 @@ export interface PhysicalAssessmentInput {
   muscleMassKg: number | null
   bloodPressure: string | null
   restingHeartRate: number | null
+  perimetry?: BodyPerimetry | null
 }
 
 export interface PublicRegistrationPayload {

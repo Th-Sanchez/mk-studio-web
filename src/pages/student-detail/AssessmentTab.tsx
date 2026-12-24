@@ -1,6 +1,12 @@
 import type { Dispatch, FormEvent, SetStateAction } from 'react'
 import { ClipboardList, Loader2, Save, Scale } from 'lucide-react'
-import type { StudentDetail, UpdateAssessmentPayload } from '../../types/anamnesis'
+import {
+  BODY_PERIMETRY_FIELDS,
+  EMPTY_BODY_PERIMETRY,
+  type BodyPerimetry,
+  type StudentDetail,
+  type UpdateAssessmentPayload,
+} from '../../types/anamnesis'
 import { formatDateBR, parseOptionalNumber } from '../../utils/formatters'
 import { classifyBmi } from './constants'
 
@@ -275,6 +281,59 @@ export function AssessmentTab({
             placeholder="Anote restrições de exercícios, postura, preferências de horário ou plano inicial..."
             className="w-full resize-y rounded-[4px] bg-mk-alabaster/70 p-3 text-xs leading-relaxed text-black transition-all placeholder:text-mk-stone/60 focus:bg-white focus:outline-none focus:ring-1 focus:ring-mk-gold dark:bg-mk-elevated dark:text-mk-ivory dark:placeholder:text-mk-stone-dark/60 dark:focus:bg-mk-charcoal"
           />
+          </div>
+
+          <div className="space-y-2.5 rounded-lg border border-mk-rule bg-mk-surface/40 p-3.5 dark:border-mk-dark-rule dark:bg-mk-dark-elevated/40">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-mk-stone dark:text-mk-stone-dark">
+                Perimetria Corporal (cm)
+              </span>
+              <span className="text-[10px] text-mk-muted dark:text-mk-dark-muted">Opcional</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              {BODY_PERIMETRY_FIELDS.map((field) => {
+                const currentValue = assessmentForm.perimetry?.[field.key] ?? null
+                return (
+                  <div
+                    key={field.key}
+                    className="rounded border border-mk-rule bg-white px-2.5 py-1.5 focus-within:border-mk-gold dark:border-mk-dark-rule dark:bg-mk-dark-surface"
+                  >
+                    <label
+                      htmlFor={`perimetry-${field.key}`}
+                      className="block text-[9px] font-semibold uppercase tracking-[0.14em] text-mk-muted dark:text-mk-dark-muted"
+                    >
+                      {field.label}
+                    </label>
+                    <input
+                      id={`perimetry-${field.key}`}
+                      type="number"
+                      step="0.1"
+                      min="10"
+                      max="250"
+                      inputMode="decimal"
+                      placeholder="—"
+                      value={currentValue ?? ''}
+                      onChange={(e) => {
+                        const val = parseOptionalNumber(e.target.value)
+                        onChange((prev) => {
+                          const next: BodyPerimetry = {
+                            ...EMPTY_BODY_PERIMETRY,
+                            ...(prev.perimetry ?? {}),
+                            [field.key]: val,
+                          }
+                          const hasAny = Object.values(next).some((v) => v !== null)
+                          return {
+                            ...prev,
+                            perimetry: hasAny ? next : null,
+                          }
+                        })
+                      }}
+                      className="w-full bg-transparent font-mono text-sm font-medium text-mk-ink focus:outline-none dark:text-mk-ivory"
+                    />
+                  </div>
+                )
+              })}
+            </div>
           </div>
         </fieldset>
 

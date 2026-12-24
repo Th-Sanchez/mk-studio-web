@@ -137,4 +137,42 @@ describe('evolutionMetrics', () => {
     expect(formatMetricDelta(-2.0, '%')).toBe('-2.0%')
     expect(formatMetricDelta(null, 'kg')).toBe('—')
   })
+
+  it('calcula séries temporais e deltas de perimetria corporal (cm)', () => {
+    const history: AnamnesisHistoryItem[] = [
+      makeHistoryEntry('a2', '2026-12-01T12:00:00Z', {
+        perimetry: {
+          chestCm: 94,
+          waistCm: 70,
+          abdomenCm: null,
+          hipCm: 98,
+          rightArmCm: 32.5,
+          leftArmCm: null,
+          rightThighCm: 56,
+          leftThighCm: null,
+          calfCm: null,
+        },
+      }),
+      makeHistoryEntry('a1', '2026-10-01T12:00:00Z', {
+        perimetry: {
+          chestCm: 92,
+          waistCm: 74,
+          abdomenCm: null,
+          hipCm: 100,
+          rightArmCm: 31,
+          leftArmCm: null,
+          rightThighCm: 55,
+          leftThighCm: null,
+          calfCm: null,
+        },
+      }),
+    ]
+
+    const series = buildEvolutionSeries(history)
+    expect(series.waist.totalDelta).toBe(-4)
+    expect(series.hip.totalDelta).toBe(-2)
+    expect(series.chest.totalDelta).toBe(2)
+    expect(series.rightArm.totalDelta).toBe(1.5)
+    expect(series.rightThigh.totalDelta).toBe(1)
+  })
 })

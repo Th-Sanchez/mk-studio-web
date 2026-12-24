@@ -4,12 +4,14 @@ import type { AnamnesisHistoryItem } from '../../types/anamnesis'
 import { formatDateBR } from '../../utils/formatters'
 import { classifyBmi } from './constants'
 import {
+  ALL_EVOLUTION_METRIC_KEYS,
   buildEvolutionSeries,
   computeChartGeometry,
   EVOLUTION_METRIC_KEYS,
   formatMetricDelta,
   formatMetricValue,
   formatShortDateBR,
+  PERIMETRY_METRIC_KEYS,
   type EvolutionMetricKey,
 } from './evolutionMetrics'
 
@@ -25,7 +27,10 @@ export function PhysicalEvolutionSection({ history }: PhysicalEvolutionSectionPr
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null)
 
   const firstChartableMetric =
-    EVOLUTION_METRIC_KEYS.find((key) => seriesByMetric[key].points.length >= 2) ?? null
+    ALL_EVOLUTION_METRIC_KEYS.find((key) => seriesByMetric[key].points.length >= 2) ?? null
+  const hasAnyPerimetryPoint = PERIMETRY_METRIC_KEYS.some(
+    (key) => seriesByMetric[key].points.length > 0,
+  )
 
   if (!firstChartableMetric) {
     return (
@@ -36,9 +41,9 @@ export function PhysicalEvolutionSection({ history }: PhysicalEvolutionSectionPr
             Evolução Física
           </h3>
         </div>
-        <p className="rounded-[4px] bg-mk-alabaster/70 p-3.5 text-xs leading-relaxed text-mk-stone dark:bg-mk-elevated dark:text-mk-stone-dark">
-          Registre ao menos 2 avaliações com métricas físicas para visualizar os gráficos de evolução
-          temporal de peso, IMC, % de gordura e massa muscular.
+          <p className="rounded-[4px] bg-mk-alabaster/70 p-3.5 text-xs leading-relaxed text-mk-stone dark:bg-mk-elevated dark:text-mk-stone-dark">
+          Registre ao menos 2 avaliações com métricas físicas ou perimetria para visualizar os
+          gráficos de evolução temporal de peso, IMC, % de gordura, massa muscular e medidas.
         </p>
       </section>
     )
@@ -117,6 +122,51 @@ export function PhysicalEvolutionSection({ history }: PhysicalEvolutionSectionPr
           )
         })}
       </div>
+
+      {hasAnyPerimetryPoint && (
+        <div className="space-y-1.5">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-mk-muted dark:text-mk-dark-muted">
+            Perimetria Corporal (cm)
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {PERIMETRY_METRIC_KEYS.map((key) => {
+              const series = seriesByMetric[key]
+              if (series.points.length === 0) return null
+              const isActive = activeMetric === key
+              const deltaText =
+                series.totalDelta !== null
+                  ? formatMetricDelta(series.totalDelta, series.unit)
+                  : null
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => {
+                    setSelectedMetric(key)
+                    setSelectedPointId(null)
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition ${
+                    isActive
+                      ? 'border-mk-gold bg-[#FFFDF7] font-medium text-mk-ink dark:border-mk-gold dark:bg-mk-elevated dark:text-mk-gold'
+                      : 'border-mk-rule bg-mk-surface/60 text-mk-muted hover:text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted'
+                  }`}
+                >
+                  <span>{series.shortLabel}</span>
+                  <span className="font-mono font-medium text-mk-ink dark:text-mk-ivory">
+                    {formatMetricValue(series.latestValue, series.unit)}
+                  </span>
+                  {deltaText && (
+                    <span className="font-mono text-[10px] text-mk-gold-text dark:text-mk-gold">
+                      {deltaText}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       {activeSeries.points.length < 2 ? (
         <div className="rounded-[4px] bg-mk-alabaster/70 p-4 text-center text-xs text-mk-stone dark:bg-mk-elevated dark:text-mk-stone-dark">

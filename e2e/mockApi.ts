@@ -261,6 +261,20 @@ interface WorkoutExerciseLogPayloadMock {
   notes?: string | null
 }
 
+interface EvolutionPhotoMock {
+  id: string
+  studentId: string
+  takenDate: string
+  angle: 'FRONT' | 'SIDE' | 'BACK' | 'OTHER'
+  notes: string | null
+  contentType: string
+  sizeBytes: number
+  uploadedByName: string | null
+  createdAt: string
+  signedUrl: string
+  signedUrlExpiresAt: string
+}
+
 export const MOCK_TERMS = {
   version: 'v1',
   title: 'TERMO DE RESPONSABILIDADE – MK STUDIO',
@@ -475,6 +489,7 @@ export async function installMockApi(
   const trainingNotesByStudent = new Map<string, TrainingNoteItem[]>()
   const workoutsByStudent = new Map<string, WorkoutPlanMock[]>()
   const exerciseLogsById = new Map<string, WorkoutExerciseLogMock[]>()
+  const photosByStudent = new Map<string, EvolutionPhotoMock[]>()
   const sessions = new Map<string, TrainingSessionItem>()
   const payments = new Map<string, PaymentItem>()
 
@@ -1423,6 +1438,52 @@ export async function installMockApi(
             trainingNotes: trainingNotesByStudent.get(student.id) ?? [],
           }),
         })
+      }
+
+      // --- Fotos de evolução privadas (/admin/students/:id/evolution-photos/**) ---
+      const photoDeleteMatch =
+        /^\/admin\/students\/([^/]+)\/evolution-photos\/([^/]+)$/.exec(path)
+      if (photoDeleteMatch && method === 'DELETE') {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        const [, studentId, photoId] = photoDeleteMatch
+        const existing = photosByStudent.get(studentId) ?? []
+        photosByStudent.set(
+          studentId,
+          existing.filter((p) => p.id !== photoId),
+        )
+        return route.fulfill({ status: 204, body: '' })
+      }
+
+      const photoCollectionMatch = /^\/admin\/students\/([^/]+)\/evolution-photos$/.exec(path)
+      if (photoCollectionMatch) {
+        const studentId = photoCollectionMatch[1]
+        if (!students.get(studentId)) {
+          return jsonResponse(route, 404, { status: 404, message: 'Aluno não encontrado.' })
+        }
+        if (method === 'GET') {
+          return jsonResponse(route, 200, photosByStudent.get(studentId) ?? [])
+        }
+        if (method === 'POST') {
+          const photoId = `91000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`
+          const now = new Date().toISOString()
+          const created: EvolutionPhotoMock = {
+            id: photoId,
+            studentId,
+            takenDate: now.slice(0, 10),
+            angle: 'FRONT',
+            notes: null,
+            contentType: 'image/png',
+            sizeBytes: 1024,
+            uploadedByName: currentAuthUser.name,
+            createdAt: now,
+            signedUrl: `/admin/students/${studentId}/evolution-photos/${photoId}/content?expires=9999999999&sig=mock`,
+            signedUrlExpiresAt: new Date(Date.now() + 300_000).toISOString(),
+          }
+          photosByStudent.set(studentId, [created, ...(photosByStudent.get(studentId) ?? [])])
+          return jsonResponse(route, 201, created)
+        }
       }
 
       // --- Ficha de treino estruturada (/admin/students/:id/workouts/**) ---

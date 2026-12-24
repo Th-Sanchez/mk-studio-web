@@ -27,6 +27,9 @@ export type AuditAction =
   | 'WORKOUT_PLAN_UPDATED'
   | 'WORKOUT_PLAN_DELETED'
   | 'WORKOUT_LOAD_LOGGED'
+  | 'EVOLUTION_PHOTO_UPLOADED'
+  | 'EVOLUTION_PHOTO_VIEWED'
+  | 'EVOLUTION_PHOTO_DELETED'
 
 export const AUDIT_ACTIONS: AuditAction[] = [
   'STUDENT_VIEWED',
@@ -54,6 +57,9 @@ export const AUDIT_ACTIONS: AuditAction[] = [
   'WORKOUT_PLAN_UPDATED',
   'WORKOUT_PLAN_DELETED',
   'WORKOUT_LOAD_LOGGED',
+  'EVOLUTION_PHOTO_UPLOADED',
+  'EVOLUTION_PHOTO_VIEWED',
+  'EVOLUTION_PHOTO_DELETED',
 ]
 
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
@@ -82,6 +88,9 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   WORKOUT_PLAN_UPDATED: 'Ficha de treino atualizada',
   WORKOUT_PLAN_DELETED: 'Ficha de treino excluída',
   WORKOUT_LOAD_LOGGED: 'Carga registrada',
+  EVOLUTION_PHOTO_UPLOADED: 'Foto de evolução enviada',
+  EVOLUTION_PHOTO_VIEWED: 'Foto de evolução visualizada',
+  EVOLUTION_PHOTO_DELETED: 'Foto de evolução excluída',
 }
 
 export interface AuditLogItem {

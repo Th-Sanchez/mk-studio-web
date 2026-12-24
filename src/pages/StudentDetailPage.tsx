@@ -42,6 +42,10 @@ import {
   type PaymentMethod,
 } from '../services/billingService'
 import {
+  fetchStudentEvolutionPhotos,
+  type EvolutionPhotoItem,
+} from '../services/evolutionPhotoService'
+import {
   createRecurringTrainingSessions,
   createTrainingSession,
   fetchStudentAttendance,
@@ -103,6 +107,7 @@ import { ActivityTab } from './student-detail/ActivityTab'
 import { AssessmentTab } from './student-detail/AssessmentTab'
 import { ConsentTab } from './student-detail/ConsentTab'
 import type { DetailTab } from './student-detail/constants'
+import { EvolutionPhotosSection } from './student-detail/EvolutionPhotosSection'
 import { MedicalTab } from './student-detail/MedicalTab'
 import { PersonalTab } from './student-detail/PersonalTab'
 import { PhysicalEvolutionSection } from './student-detail/PhysicalEvolutionSection'
@@ -170,6 +175,7 @@ export function StudentDetailPage() {
   const [anamnesisHistory, setAnamnesisHistory] = useState<AnamnesisHistoryItem[]>([])
   const [trainingNotes, setTrainingNotes] = useState<TrainingNoteItem[]>([])
   const [workoutPlans, setWorkoutPlans] = useState<WorkoutPlanItem[]>([])
+  const [evolutionPhotos, setEvolutionPhotos] = useState<EvolutionPhotoItem[]>([])
   const [attendanceSummary, setAttendanceSummary] = useState<StudentAttendanceSummary | null>(null)
   const [instructors, setInstructors] = useState<TeamUser[]>([])
   const [updatingAttendanceId, setUpdatingAttendanceId] = useState<string | null>(null)
@@ -216,6 +222,7 @@ export function StudentDetailPage() {
     bloodPressure: null,
     restingHeartRate: null,
     professionalNotes: null,
+    perimetry: null,
   })
   const [savingAssessment, setSavingAssessment] = useState(false)
   const [creatingReassessment, setCreatingReassessment] = useState(false)
@@ -241,6 +248,7 @@ export function StudentDetailPage() {
         bloodPressure: a.bloodPressure,
         restingHeartRate: a.restingHeartRate,
         professionalNotes: a.professionalNotes,
+        perimetry: a.perimetry ?? null,
       })
     }
     setStudentForm({
@@ -273,6 +281,10 @@ export function StudentDetailPage() {
         if (err instanceof ApiError && err.status === 401) throw err
         return [] as WorkoutPlanItem[]
       }),
+      fetchStudentEvolutionPhotos(id).catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 401) throw err
+        return [] as EvolutionPhotoItem[]
+      }),
       fetchStudentAttendance(id).catch((err: unknown) => {
         if (err instanceof ApiError && err.status === 401) throw err
         return null
@@ -290,12 +302,13 @@ export function StudentDetailPage() {
             return [] as TeamUser[]
           }),
     ])
-      .then(([detail, history, notes, workouts, attendance, studentPayments, teamUsers]) => {
+      .then(([detail, history, notes, workouts, photos, attendance, studentPayments, teamUsers]) => {
         if (cancelled) return
         setStudent(detail)
         setAnamnesisHistory(history)
         setTrainingNotes(sortTrainingNotes(notes))
         setWorkoutPlans(workouts)
+        setEvolutionPhotos(photos)
         setAttendanceSummary(attendance)
         setPayments(studentPayments)
         setInstructors(teamUsers)
@@ -1217,6 +1230,17 @@ export function StudentDetailPage() {
                 onCreateReassessment={handleCreateReassessment}
                 creating={creatingReassessment}
                 readOnly={isInstructor}
+              />
+              <EvolutionPhotosSection
+                studentId={student.id}
+                photos={evolutionPhotos}
+                allowDelete={!isInstructor}
+                onPhotosChanged={async () => {
+                  const refreshed = await fetchStudentEvolutionPhotos(student.id)
+                  setEvolutionPhotos(refreshed)
+                }}
+                onFeedback={showToast}
+                onError={(message) => setError(message)}
               />
             </>
           )}

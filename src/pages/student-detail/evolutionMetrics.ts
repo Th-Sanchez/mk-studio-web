@@ -1,6 +1,15 @@
 import type { AnamnesisHistoryItem } from '../../types/anamnesis'
 
-export type EvolutionMetricKey = 'weight' | 'bmi' | 'bodyFat' | 'muscleMass'
+export type EvolutionMetricKey =
+  | 'weight'
+  | 'bmi'
+  | 'bodyFat'
+  | 'muscleMass'
+  | 'waist'
+  | 'hip'
+  | 'chest'
+  | 'rightArm'
+  | 'rightThigh'
 
 export interface EvolutionPoint {
   anamnesisId: string
@@ -45,6 +54,19 @@ export const EVOLUTION_METRIC_KEYS: EvolutionMetricKey[] = [
   'muscleMass',
 ]
 
+export const PERIMETRY_METRIC_KEYS: EvolutionMetricKey[] = [
+  'waist',
+  'hip',
+  'chest',
+  'rightArm',
+  'rightThigh',
+]
+
+export const ALL_EVOLUTION_METRIC_KEYS: EvolutionMetricKey[] = [
+  ...EVOLUTION_METRIC_KEYS,
+  ...PERIMETRY_METRIC_KEYS,
+]
+
 const METRIC_META: Record<
   EvolutionMetricKey,
   {
@@ -84,6 +106,36 @@ const METRIC_META: Record<
     unit: 'kg',
     extract: (item) => item.physicalAssessment.muscleMassKg,
   },
+  waist: {
+    label: 'Cintura',
+    shortLabel: 'Cintura',
+    unit: 'cm',
+    extract: (item) => item.physicalAssessment.perimetry?.waistCm ?? null,
+  },
+  hip: {
+    label: 'Quadril',
+    shortLabel: 'Quadril',
+    unit: 'cm',
+    extract: (item) => item.physicalAssessment.perimetry?.hipCm ?? null,
+  },
+  chest: {
+    label: 'Tórax',
+    shortLabel: 'Tórax',
+    unit: 'cm',
+    extract: (item) => item.physicalAssessment.perimetry?.chestCm ?? null,
+  },
+  rightArm: {
+    label: 'Braço D',
+    shortLabel: 'Braço D',
+    unit: 'cm',
+    extract: (item) => item.physicalAssessment.perimetry?.rightArmCm ?? null,
+  },
+  rightThigh: {
+    label: 'Coxa D',
+    shortLabel: 'Coxa D',
+    unit: 'cm',
+    extract: (item) => item.physicalAssessment.perimetry?.rightThighCm ?? null,
+  },
 }
 
 export function buildEvolutionSeries(
@@ -95,7 +147,7 @@ export function buildEvolutionSeries(
 
   const result = {} as Record<EvolutionMetricKey, EvolutionSeries>
 
-  for (const key of EVOLUTION_METRIC_KEYS) {
+  for (const key of ALL_EVOLUTION_METRIC_KEYS) {
     const meta = METRIC_META[key]
     const points: EvolutionPoint[] = []
 
