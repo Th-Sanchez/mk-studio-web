@@ -1007,6 +1007,119 @@ export async function installMockApi(
         })
       }
 
+      // --- Relatórios gerenciais (/admin/reports/**) — ADMIN only ---
+      if (path.startsWith('/admin/reports/')) {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        if (path === '/admin/reports/overview' && method === 'GET') {
+          const monthsCount = Math.min(24, Math.max(1, Number(url.searchParams.get('months') ?? '6') || 6))
+          const now = new Date()
+          const series: Array<{
+            month: string
+            expectedCents: number
+            receivedCents: number
+            overdueCents: number
+            delinquencyRatePercent: number
+            newStudentsCount: number
+            churnedStudentsCount: number
+            activeBaseEstimate: number
+            churnRatePercent: number
+            retentionRatePercent: number
+            completedSessionsCount: number
+            missedSessionsCount: number
+          }> = []
+          for (let i = monthsCount - 1; i >= 0; i--) {
+            const dt = new Date(now.getFullYear(), now.getMonth() - i, 1)
+            const ym = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`
+            series.push({
+              month: ym,
+              expectedCents: 100000,
+              receivedCents: 80000,
+              overdueCents: 10000,
+              delinquencyRatePercent: 10.0,
+              newStudentsCount: 1,
+              churnedStudentsCount: 0,
+              activeBaseEstimate: 5,
+              churnRatePercent: 0.0,
+              retentionRatePercent: 100.0,
+              completedSessionsCount: 12,
+              missedSessionsCount: 1,
+            })
+          }
+          const heatmap: Array<{
+            dayOfWeek: number
+            dayLabel: string
+            hour: number
+            sessionCount: number
+            completedCount: number
+            intensityPercent: number
+          }> = []
+          const dayShort = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
+          for (let d = 1; d <= 7; d++) {
+            for (let h = 6; h <= 21; h++) {
+              const isPeak = d === 1 && h === 8
+              heatmap.push({
+                dayOfWeek: d,
+                dayLabel: dayShort[d - 1],
+                hour: h,
+                sessionCount: isPeak ? 4 : 0,
+                completedCount: isPeak ? 3 : 0,
+                intensityPercent: isPeak ? 100 : 0,
+              })
+            }
+          }
+          return jsonResponse(route, 200, {
+            fromMonth: series[0].month,
+            toMonth: series[series.length - 1].month,
+            monthsCount,
+            generatedAt: now.toISOString(),
+            summary: {
+              totalExpectedCents: monthsCount * 100000,
+              totalReceivedCents: monthsCount * 80000,
+              totalPendingCents: monthsCount * 20000,
+              totalOverdueCents: monthsCount * 10000,
+              collectionRatePercent: 80.0,
+              delinquencyRatePercent: 10.0,
+              activeStudentsNow: 5,
+              newStudentsInPeriod: monthsCount,
+              churnedStudentsInPeriod: 0,
+              averageRetentionRatePercent: 100.0,
+              totalSessionsInPeriod: monthsCount * 13,
+              completedSessionsInPeriod: monthsCount * 12,
+              attendanceRatePercent: 92.3,
+              peakDayLabel: 'Segunda',
+              peakHourSlot: '08:00–09:00',
+            },
+            monthlySeries: series,
+            maxCellSessions: 4,
+            occupancyHeatmap: heatmap,
+          })
+        }
+        if (path === '/admin/reports/export.csv' && method === 'GET') {
+          return route.fulfill({
+            status: 200,
+            headers: {
+              'Content-Type': 'text/csv; charset=UTF-8',
+              'Content-Disposition': 'attachment; filename="relatorio-gerencial.csv"',
+              'Access-Control-Expose-Headers': 'Content-Disposition',
+            },
+            body: '\uFEFFMK STUDIO — RELATORIO GERENCIAL\n',
+          })
+        }
+        if (path === '/admin/reports/export.pdf' && method === 'GET') {
+          return route.fulfill({
+            status: 200,
+            headers: {
+              'Content-Type': 'application/pdf',
+              'Content-Disposition': 'attachment; filename="relatorio-gerencial.pdf"',
+              'Access-Control-Expose-Headers': 'Content-Disposition',
+            },
+            body: Buffer.from('%PDF-1.4\n%%EOF'),
+          })
+        }
+      }
+
       // --- Agenda (/admin/sessions/**) ---
       if (path === '/admin/sessions') {
         if (method === 'GET') {

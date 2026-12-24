@@ -26,6 +26,9 @@ const LoginPage = lazy(() =>
 const RegistrationWizardPage = lazy(() =>
   import('./pages/RegistrationWizardPage').then((m) => ({ default: m.RegistrationWizardPage })),
 )
+const ReportsPage = lazy(() =>
+  import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })),
+)
 const ResetPasswordPage = lazy(() =>
   import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })),
 )
@@ -105,6 +108,14 @@ export default function App() {
             element={
               <ProtectedRoute requireAdmin>
                 <BillingPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/relatorios"
+            element={
+              <ProtectedRoute requireAdmin>
+                <ReportsPage />
               </ProtectedRoute>
             }
           />

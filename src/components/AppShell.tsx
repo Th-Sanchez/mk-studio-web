@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
+  BarChart3,
   Calendar,
   Check,
   CheckCircle2,
@@ -51,6 +52,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/alunos', label: 'Alunos', Icon: Users, matchPrefix: '/alunos' },
   { to: '/agenda', label: 'Agenda', Icon: Calendar },
   { to: '/financeiro', label: 'Financeiro', Icon: CircleDollarSign, adminOnly: true },
+  { to: '/relatorios', label: 'Relatórios', Icon: BarChart3, adminOnly: true },
   { to: '/equipe', label: 'Equipe', Icon: UserCog, adminOnly: true },
   { to: '/governanca', label: 'Governança', Icon: ShieldCheck, adminOnly: true },
 ]
@@ -86,7 +88,7 @@ export function AppShell({
 
   const visibleNavItems = NAV_ITEMS.filter((item) => !item.adminOnly || !isInstructor)
   const mobilePrimaryItems = visibleNavItems.filter(
-    (item) => item.to !== '/equipe' && item.to !== '/governanca',
+    (item) => item.to !== '/equipe' && item.to !== '/governanca' && item.to !== '/relatorios',
   )
   const roleShortLabel = isInstructor ? 'Instrutor' : 'Admin'
 
@@ -342,7 +344,8 @@ export function AppShell({
             className={`-mt-[1px] flex flex-col items-center justify-center gap-1 border-t-2 py-2.5 text-[10px] font-medium transition ${
               mobileMenuOpen ||
               location.pathname === '/equipe' ||
-              location.pathname === '/governanca'
+              location.pathname === '/governanca' ||
+              location.pathname === '/relatorios'
                 ? 'border-mk-gold text-mk-ink dark:text-mk-ivory'
                 : 'border-transparent text-mk-muted hover:text-mk-ink dark:text-mk-dark-muted dark:hover:text-mk-ivory'
             }`}
@@ -393,6 +396,14 @@ export function AppShell({
             <div className="space-y-2">
               {!isInstructor && (
                 <>
+                  <Link
+                    to="/relatorios"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex h-11 w-full items-center gap-3 rounded-lg border border-mk-rule bg-mk-surface px-3.5 text-sm font-medium text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+                  >
+                    <BarChart3 className="h-4 w-4 text-mk-muted dark:text-mk-dark-muted" aria-hidden="true" />
+                    <span>Relatórios gerenciais</span>
+                  </Link>
                   <Link
                     to="/equipe"
                     onClick={() => setMobileMenuOpen(false)}
