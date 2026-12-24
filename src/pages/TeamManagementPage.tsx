@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowUpRight, ShieldCheck, UserPlus, Users } from 'lucide-react'
+import { ArrowUpRight, CircleDollarSign, ShieldCheck, UserPlus, Users } from 'lucide-react'
 import { AppShell } from '../components/AppShell'
 import { ApiError } from '../services/api'
 import {
@@ -9,6 +9,7 @@ import {
   getStoredAdminUser,
   type UserRole,
 } from '../services/authService'
+import { formatCurrencyBRL } from '../services/billingService'
 import { listTrainingSessions, type TrainingSessionItem } from '../services/scheduleService'
 import {
   createTeamUser,
@@ -16,6 +17,9 @@ import {
   updateTeamUser,
   type TeamUser,
 } from '../services/userService'
+import { InstructorPayoutsTab } from './team/InstructorPayoutsTab'
+
+type TeamTab = 'members' | 'payouts'
 
 const INPUT_CLASS =
   'w-full rounded-lg border border-mk-input bg-white px-3 py-2 text-sm text-mk-ink focus:border-mk-ink focus:outline-none dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:focus:border-mk-gold'
@@ -47,6 +51,7 @@ export function TeamManagementPage() {
   const currentUser = getStoredAdminUser()
   const weekBounds = useMemo(() => getCurrentWeekBounds(), [])
 
+  const [activeTab, setActiveTab] = useState<TeamTab>('members')
   const [users, setUsers] = useState<TeamUser[]>([])
   const [sessions, setSessions] = useState<TrainingSessionItem[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -204,6 +209,56 @@ export function TeamManagementPage() {
       subtitle="Instrutores visualizam fichas dos alunos e registram notas técnicas, sem editar dados cadastrais, excluir registros ou exportar dados."
     >
       <div className="space-y-4">
+        <div
+          role="tablist"
+          aria-label="Seções de gestão da equipe"
+          className="flex items-center gap-6 border-b border-mk-rule dark:border-mk-dark-rule"
+        >
+          <button
+            id="tab-membros"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'members'}
+            aria-controls="panel-membros"
+            onClick={() => setActiveTab('members')}
+            className={`relative -mb-[1px] flex items-center gap-2 border-b-2 px-1 py-3 text-sm transition ${
+              activeTab === 'members'
+                ? 'border-mk-gold font-medium text-mk-ink dark:text-mk-ivory'
+                : 'border-transparent font-normal text-mk-muted hover:text-mk-ink dark:text-mk-dark-muted dark:hover:text-mk-ivory'
+            }`}
+          >
+            <Users className="h-4 w-4" aria-hidden="true" />
+            <span>Membros da Equipe</span>
+          </button>
+
+          <button
+            id="tab-repasses"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'payouts'}
+            aria-controls="panel-repasses"
+            onClick={() => setActiveTab('payouts')}
+            className={`relative -mb-[1px] flex items-center gap-2 border-b-2 px-1 py-3 text-sm transition ${
+              activeTab === 'payouts'
+                ? 'border-mk-gold font-medium text-mk-ink dark:text-mk-ivory'
+                : 'border-transparent font-normal text-mk-muted hover:text-mk-ink dark:text-mk-dark-muted dark:hover:text-mk-ivory'
+            }`}
+          >
+            <CircleDollarSign className="h-4 w-4" aria-hidden="true" />
+            <span>Repasses &amp; Fechamento</span>
+          </button>
+        </div>
+
+        {activeTab === 'payouts' ? (
+          <InstructorPayoutsTab
+            onRuleUpdated={() => {
+              void listTeamUsers()
+                .then((list) => setUsers(list))
+                .catch(() => {})
+            }}
+          />
+        ) : (
+          <div id="panel-membros" role="tabpanel" aria-labelledby="tab-membros" className="space-y-4">
         {errorMessage && (
           <div
             role="alert"
@@ -395,6 +450,21 @@ export function TeamManagementPage() {
                         <span>{member.email}</span>
                         <span>·</span>
                         <span className="font-mono">{sessionLabel}</span>
+                        {member.payoutModel === 'FIXED_PER_SESSION' && member.payoutFixedCents ? (
+                          <>
+                            <span>·</span>
+                            <span className="font-mono text-mk-gold-text dark:text-mk-gold">
+                              {formatCurrencyBRL(member.payoutFixedCents)}/sessão
+                            </span>
+                          </>
+                        ) : member.payoutModel === 'PERCENTAGE' && member.payoutPercentage != null ? (
+                          <>
+                            <span>·</span>
+                            <span className="font-mono text-mk-gold-text dark:text-mk-gold">
+                              {Number(member.payoutPercentage).toFixed(1).replace('.', ',')}% comissão
+                            </span>
+                          </>
+                        ) : null}
                       </div>
                     </div>
 
@@ -436,6 +506,8 @@ export function TeamManagementPage() {
             </div>
           )}
         </section>
+          </div>
+        )}
       </div>
     </AppShell>
   )

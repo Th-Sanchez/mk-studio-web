@@ -8,6 +8,9 @@ export interface TeamUser {
   role: UserRole
   active: boolean
   createdAt: string
+  payoutModel?: 'NONE' | 'FIXED_PER_SESSION' | 'PERCENTAGE'
+  payoutFixedCents?: number | null
+  payoutPercentage?: number | null
 }
 
 export interface CreateTeamUserPayload {

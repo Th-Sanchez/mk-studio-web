@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as authService from '../services/authService'
+import * as payoutService from '../services/payoutService'
 import * as scheduleService from '../services/scheduleService'
 import type { TrainingSessionItem } from '../services/scheduleService'
 import * as userService from '../services/userService'
@@ -174,5 +175,29 @@ describe('TeamManagementPage', () => {
     )
 
     expect(await screen.findByText('Painel Inicial')).toBeInTheDocument()
+  })
+
+  it('alterna para a aba Repasses & Fechamento', async () => {
+    vi.spyOn(userService, 'listTeamUsers').mockResolvedValue(makeUsers())
+    vi.spyOn(payoutService, 'fetchMonthlyPayouts').mockResolvedValue({
+      referenceMonth: '2026-12',
+      totalCompletedSessions: 0,
+      totalPayoutCents: 0,
+      closedCount: 0,
+      paidCount: 0,
+      instructors: [],
+    })
+
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/equipe']}>
+        <Routes>
+          <Route path="/equipe" element={<TeamManagementPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await user.click(await screen.findByRole('tab', { name: /repasses & fechamento/i }))
+    expect(await screen.findByText('Fechamento mensal de repasses')).toBeInTheDocument()
   })
 })

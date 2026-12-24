@@ -1120,6 +1120,97 @@ export async function installMockApi(
         }
       }
 
+      // --- Repasses e fechamento mensal (/admin/payouts/**) — ADMIN only ---
+      if (path.startsWith('/admin/payouts/')) {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        if (path === '/admin/payouts/monthly' && method === 'GET') {
+          const month = url.searchParams.get('month') || new Date().toISOString().slice(0, 7)
+          return jsonResponse(route, 200, {
+            referenceMonth: month,
+            totalCompletedSessions: 0,
+            totalPayoutCents: 0,
+            closedCount: 0,
+            paidCount: 0,
+            instructors: users.map((u) => ({
+              instructorId: u.id,
+              instructorName: u.name,
+              instructorEmail: u.email,
+              role: u.role,
+              active: u.active,
+              payoutModel: 'NONE',
+              payoutFixedCents: null,
+              payoutPercentage: null,
+              completedSessionsCount: 0,
+              ignoredSessionsCount: 0,
+              baseRevenueCents: 0,
+              totalPayoutCents: 0,
+              closing: null,
+              sessions: [],
+            })),
+          })
+        }
+        const ruleMatch = /^\/admin\/payouts\/instructors\/([^/]+)\/rule$/.exec(path)
+        if (ruleMatch && method === 'PUT') {
+          const target = users.find((u) => u.id === ruleMatch[1])
+          if (!target) {
+            return jsonResponse(route, 404, { status: 404, message: 'Profissional não encontrado.' })
+          }
+          const body = request.postDataJSON() as Record<string, unknown>
+          return jsonResponse(route, 200, { ...target, ...body })
+        }
+        if (path === '/admin/payouts/closings' && method === 'POST') {
+          const body = request.postDataJSON() as { instructorId: string; referenceMonth: string; notes?: string | null }
+          const target = users.find((u) => u.id === body.instructorId)
+          return jsonResponse(route, 201, {
+            id: `96000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`,
+            instructorId: body.instructorId,
+            instructorName: target?.name ?? 'Instrutor',
+            referenceMonth: body.referenceMonth,
+            payoutModel: 'NONE',
+            payoutFixedCents: null,
+            payoutPercentage: null,
+            completedSessionsCount: 0,
+            baseRevenueCents: 0,
+            totalPayoutCents: 0,
+            status: 'CLOSED',
+            notes: body.notes ?? null,
+            closedByName: currentAuthUser.name,
+            closedByEmail: currentAuthUser.email,
+            closedAt: new Date().toISOString(),
+            paidAt: null,
+            paidByName: null,
+          })
+        }
+        if (/^\/admin\/payouts\/closings\/[^/]+\/pay$/.test(path) && method === 'PATCH') {
+          return jsonResponse(route, 200, { status: 'PAID', paidAt: new Date().toISOString(), paidByName: currentAuthUser.name })
+        }
+        if (/^\/admin\/payouts\/closings\/[^/]+$/.test(path) && method === 'DELETE') {
+          return route.fulfill({ status: 204, body: '' })
+        }
+        if (/\/export\.csv$/.test(path) && method === 'GET') {
+          return route.fulfill({
+            status: 200,
+            headers: {
+              'Content-Type': 'text/csv; charset=UTF-8',
+              'Content-Disposition': 'attachment; filename="repasse.csv"',
+            },
+            body: '\uFEFFMK STUDIO — DEMONSTRATIVO DE REPASSE\n',
+          })
+        }
+        if (/\/export\.pdf$/.test(path) && method === 'GET') {
+          return route.fulfill({
+            status: 200,
+            headers: {
+              'Content-Type': 'application/pdf',
+              'Content-Disposition': 'attachment; filename="repasse.pdf"',
+            },
+            body: Buffer.from('%PDF-1.4\n%%EOF'),
+          })
+        }
+      }
+
       // --- Agenda (/admin/sessions/**) ---
       if (path === '/admin/sessions') {
         if (method === 'GET') {
