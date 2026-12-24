@@ -348,4 +348,54 @@ test.describe('Fluxo principal MK Studio', () => {
     await expect(page.getByRole('tab', { name: /^financeiro$/i })).not.toBeVisible()
     await expect(page.getByText('Problema articular: Joelho direito').first()).toBeVisible()
   })
+
+  test('fluxo autenticado do Portal PWA do Aluno: OTP, treino, agenda, evolução e Pix', async ({
+    page,
+  }) => {
+    await installMockApi(page, { seedOperationalData: true })
+
+    // 1. Login OTP em /aluno/acesso
+    await page.goto('/aluno/acesso')
+    await page.getByLabel(/whatsapp ou e-mail cadastrado/i).fill('(11) 98765-4321')
+    await page.getByRole('button', { name: /receber código de acesso/i }).click()
+    await page.getByLabel(/código de 6 dígitos/i).fill('123456')
+    await page.getByRole('button', { name: /entrar no portal/i }).click()
+
+    await expect(page).toHaveURL(/\/aluno$/)
+    await expect(page.getByRole('heading', { name: /olá, maria/i })).toBeVisible()
+
+    // 2. Treino: marca exercício e conclui treino A
+    await expect(page.getByText('Agachamento Livre')).toBeVisible()
+    await page.getByLabel(/agachamento livre/i).check()
+    await page.getByRole('button', { name: /marcar treino como concluído/i }).click()
+    await expect(page.getByText(/treino a concluído/i)).toBeVisible()
+
+    const desktopNav = page.getByRole('navigation', { name: /seções do portal do aluno/i })
+
+    // 3. Agenda: solicita remarcação
+    await desktopNav.getByRole('button', { name: 'Agenda' }).click()
+    await expect(page.getByText(/próximas sessões/i)).toBeVisible()
+    await page.getByRole('button', { name: /solicitar remarcação/i }).click()
+    await page.getByLabel(/motivo/i).fill('Consulta odontológica')
+    await page.getByRole('button', { name: /enviar solicitação/i }).click()
+    await expect(page.getByText(/remarcação solicitada/i)).toBeVisible()
+
+    // 4. Evolução: exibe gráficos e perimetria
+    await desktopNav.getByRole('button', { name: 'Evolução' }).click()
+    await expect(page.getByRole('img', { name: /gráfico de evolução/i })).toBeVisible()
+    await expect(page.getByText('71.0 cm').first()).toBeVisible()
+
+    // 5. Pix: sem opção de cartão, exibe chave Pix, Copia e Cola e recibo
+    await desktopNav.getByRole('button', { name: 'Pix' }).click()
+    await expect(page.getByText('pix@mkstudio.com.br')).toBeVisible()
+    await expect(page.getByText(/cartão/i)).toHaveCount(0)
+    await page.getByRole('button', { name: /ver recibo/i }).click()
+    await expect(page.getByRole('dialog', { name: /recibo de pagamento pix/i })).toBeVisible()
+    await expect(page.getByText('MK-E2EPAY01')).toBeVisible()
+    await page.getByRole('button', { name: 'Fechar', exact: true }).click()
+
+    // 6. Logout
+    await page.getByRole('button', { name: 'Sair' }).click()
+    await expect(page).toHaveURL(/\/aluno\/acesso$/)
+  })
 })

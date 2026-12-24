@@ -2069,6 +2069,235 @@ export async function installMockApi(
       })
     }
 
+    if (method === 'GET' && path === '/student/workouts') {
+      if (!studentPortalAuthenticatedId) {
+        return jsonResponse(route, 401, { status: 401, message: 'Não autenticado.' })
+      }
+      return jsonResponse(route, 200, {
+        plans: [
+          {
+            id: 'e2e-plan-a',
+            studentId: studentPortalAuthenticatedId,
+            divisionLabel: 'A',
+            title: 'Inferiores & Core',
+            goalNotes: 'Foco em execução controlada',
+            active: true,
+            displayOrder: 0,
+            createdByName: 'Personal MK',
+            createdAt: '2026-12-01T10:00:00Z',
+            updatedAt: '2026-12-01T10:00:00Z',
+            exercises: [
+              {
+                id: 'e2e-ex-1',
+                exerciseOrder: 0,
+                name: 'Agachamento Livre',
+                muscleGroup: 'Quadríceps',
+                setsCount: 4,
+                repsTarget: '8-10',
+                targetLoadKg: 50,
+                restSeconds: 90,
+                notes: 'Cadência 3-1-1',
+                latestLoadKg: 55,
+                latestPerformedDate: '2026-12-18',
+                previousLoadKg: 50,
+                loadDeltaKg: 5,
+                logsCount: 2,
+              },
+              {
+                id: 'e2e-ex-2',
+                exerciseOrder: 1,
+                name: 'Prancha Isométrica',
+                muscleGroup: 'Core',
+                setsCount: 3,
+                repsTarget: '45s',
+                targetLoadKg: null,
+                restSeconds: 45,
+                notes: null,
+                latestLoadKg: null,
+                latestPerformedDate: null,
+                previousLoadKg: null,
+                loadDeltaKg: null,
+                logsCount: 0,
+              },
+            ],
+          },
+        ],
+        recentCompletions: [],
+      })
+    }
+
+    const completeWorkoutMatch = /^\/student\/workouts\/([^/]+)\/completions$/.exec(path)
+    if (method === 'POST' && completeWorkoutMatch) {
+      if (!studentPortalAuthenticatedId) {
+        return jsonResponse(route, 401, { status: 401, message: 'Não autenticado.' })
+      }
+      const body = (request.postDataJSON() ?? {}) as {
+        completedExerciseIds?: string[]
+        notes?: string | null
+      }
+      const ids = body.completedExerciseIds ?? ['e2e-ex-1', 'e2e-ex-2']
+      return jsonResponse(route, 201, {
+        id: 'e2e-completion-1',
+        workoutPlanId: completeWorkoutMatch[1],
+        divisionLabel: 'A',
+        planTitle: 'Inferiores & Core',
+        completedDate: '2026-12-24',
+        completedExerciseIds: ids,
+        completedExercisesCount: ids.length,
+        totalExercisesCount: 2,
+        notes: body.notes ?? null,
+        completedAt: '2026-12-24T12:00:00Z',
+      })
+    }
+
+    if (method === 'GET' && path === '/student/sessions') {
+      if (!studentPortalAuthenticatedId) {
+        return jsonResponse(route, 401, { status: 401, message: 'Não autenticado.' })
+      }
+      return jsonResponse(route, 200, {
+        noticeWindowHours: 12,
+        scheduledCount: 1,
+        completedCount: 6,
+        missedCount: 1,
+        attendanceRatePercent: 86,
+        upcomingSessions: [
+          {
+            id: 'e2e-session-future',
+            sessionDate: '2026-12-28',
+            startTime: '18:00:00',
+            endTime: '19:00:00',
+            status: 'SCHEDULED',
+            instructorName: 'Camila Souza',
+            notes: null,
+            canRequestChange: true,
+            noticeDeadline: '2026-12-28T09:00:00Z',
+            activeRequest: null,
+          },
+        ],
+        recentSessions: [
+          {
+            id: 'e2e-session-past',
+            sessionDate: '2026-12-20',
+            startTime: '18:00:00',
+            endTime: '19:00:00',
+            status: 'COMPLETED',
+            instructorName: 'Camila Souza',
+            notes: null,
+            canRequestChange: false,
+            noticeDeadline: '2026-12-20T09:00:00Z',
+            activeRequest: null,
+          },
+        ],
+      })
+    }
+
+    const sessionReqMatch = /^\/student\/sessions\/([^/]+)\/request$/.exec(path)
+    if (method === 'POST' && sessionReqMatch) {
+      if (!studentPortalAuthenticatedId) {
+        return jsonResponse(route, 401, { status: 401, message: 'Não autenticado.' })
+      }
+      const body = request.postDataJSON() as {
+        requestType: 'ABSENCE_NOTICE' | 'RESCHEDULE'
+        reason: string
+        preferredDate?: string | null
+        preferredTime?: string | null
+      }
+      return jsonResponse(route, 201, {
+        id: 'e2e-session-req-1',
+        sessionId: sessionReqMatch[1],
+        requestType: body.requestType,
+        status: 'PENDING',
+        reason: body.reason,
+        preferredDate: body.preferredDate ?? null,
+        preferredTime: body.preferredTime ?? null,
+        createdAt: '2026-12-24T12:00:00Z',
+      })
+    }
+
+    if (method === 'GET' && path === '/student/evolution') {
+      if (!studentPortalAuthenticatedId) {
+        return jsonResponse(route, 401, { status: 401, message: 'Não autenticado.' })
+      }
+      return jsonResponse(route, 200, {
+        assessments: [
+          {
+            id: 'e2e-ev-2',
+            createdAt: '2026-12-15T12:00:00Z',
+            weightKg: 62.5,
+            heightCm: 168.0,
+            bmi: 22.1,
+            bodyFatPercentage: 21.0,
+            muscleMassKg: 29.0,
+            bloodPressure: '120/80',
+            restingHeartRate: 64,
+            perimetry: { waistCm: 71.0, hipCm: 98.5 },
+          },
+          {
+            id: 'e2e-ev-1',
+            createdAt: '2026-10-15T12:00:00Z',
+            weightKg: 64.5,
+            heightCm: 168.0,
+            bmi: 22.9,
+            bodyFatPercentage: 23.0,
+            muscleMassKg: 28.0,
+            bloodPressure: '120/80',
+            restingHeartRate: 68,
+            perimetry: { waistCm: 73.0, hipCm: 99.5 },
+          },
+        ],
+      })
+    }
+
+    if (method === 'GET' && path === '/student/billing') {
+      if (!studentPortalAuthenticatedId) {
+        return jsonResponse(route, 401, { status: 401, message: 'Não autenticado.' })
+      }
+      return jsonResponse(route, 200, {
+        planName: 'Personal 3x',
+        monthlyFeeCents: 45000,
+        billingDueDay: 10,
+        pixInfo: {
+          pixKey: 'pix@mkstudio.com.br',
+          pixKeyType: 'EMAIL',
+          recipientName: 'MK STUDIO PERSONAL TRAINING',
+          city: 'PIRACAIA',
+          instructions: 'Após realizar o Pix, aguarde a confirmação do estúdio.',
+        },
+        pendingCount: 1,
+        overdueCount: 0,
+        paidCount: 1,
+        pendingAmountCents: 45000,
+        payments: [
+          {
+            id: 'e2e-pay-pending',
+            description: 'Mensalidade 12/2026',
+            referenceMonth: '2026-12',
+            amountCents: 45000,
+            dueDate: '2026-12-30',
+            status: 'PENDING',
+            overdue: false,
+            paidAt: null,
+            paymentMethod: null,
+            receiptCode: null,
+            pixPayload: '00020126400014br.gov.bcb.pix0118pix@mkstudio.com.br5204000053039865406450.005802BR5925MK STUDIO PERSONAL TRAIN6008PIRACAIA62160512MKTEST1234566304ABCD',
+          },
+          {
+            id: 'e2e-pay-paid',
+            description: 'Mensalidade 11/2026',
+            referenceMonth: '2026-11',
+            amountCents: 45000,
+            dueDate: '2026-11-10',
+            status: 'PAID',
+            overdue: false,
+            paidAt: '2026-11-09T14:00:00Z',
+            paymentMethod: 'PIX',
+            receiptCode: 'MK-E2EPAY01',
+            pixPayload: null,
+          },
+        ],
+      })
+    }
+
     return jsonResponse(route, 404, { status: 404, message: `Mock route not found: ${path}` })
   })
 }

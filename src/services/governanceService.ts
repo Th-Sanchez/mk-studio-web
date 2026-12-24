@@ -34,6 +34,8 @@ export type AuditAction =
   | 'STUDENT_PORTAL_LOGIN_SUCCEEDED'
   | 'STUDENT_PORTAL_LOGIN_FAILED'
   | 'STUDENT_PORTAL_LOGOUT'
+  | 'STUDENT_WORKOUT_COMPLETED'
+  | 'STUDENT_SESSION_CHANGE_REQUESTED'
 
 export const AUDIT_ACTIONS: AuditAction[] = [
   'STUDENT_VIEWED',
@@ -68,6 +70,8 @@ export const AUDIT_ACTIONS: AuditAction[] = [
   'STUDENT_PORTAL_LOGIN_SUCCEEDED',
   'STUDENT_PORTAL_LOGIN_FAILED',
   'STUDENT_PORTAL_LOGOUT',
+  'STUDENT_WORKOUT_COMPLETED',
+  'STUDENT_SESSION_CHANGE_REQUESTED',
 ]
 
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
@@ -103,6 +107,8 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   STUDENT_PORTAL_LOGIN_SUCCEEDED: 'Login no Portal do Aluno',
   STUDENT_PORTAL_LOGIN_FAILED: 'Falha de login no Portal do Aluno',
   STUDENT_PORTAL_LOGOUT: 'Logout no Portal do Aluno',
+  STUDENT_WORKOUT_COMPLETED: 'Treino concluído pelo aluno',
+  STUDENT_SESSION_CHANGE_REQUESTED: 'Solicitação de falta/remarcação',
 }
 
 export interface AuditLogItem {
