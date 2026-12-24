@@ -127,6 +127,9 @@ interface PaymentItem {
   createdByName: string | null
   createdAt: string
   updatedAt: string
+  pixTxid?: string | null
+  pixCopyPaste?: string | null
+  pixQrCodeDataUrl?: string | null
 }
 
 interface MonthlyBillingSummary {
@@ -541,6 +544,13 @@ export async function installMockApi(
   let authenticatedSession = false
   let currentAuthUser: TeamUser = users[0]
   let studentPortalAuthenticatedId: string | null = null
+  const studioPixSettings = {
+    pixKey: 'pix@mkstudio.com.br',
+    pixKeyType: 'EMAIL',
+    recipientName: 'MK STUDIO PERSONAL TRAINING',
+    city: 'PIRACAIA',
+    instructions: 'Após realizar o Pix, envie o comprovante ao estúdio.',
+  }
   const validStudentOtp = '123456'
   const validStudentMagicTokens = new Set<string>(['e2e-student-magic-token'])
   const csrfToken = 'e2e-csrf-token'
@@ -1150,6 +1160,16 @@ export async function installMockApi(
           return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
         }
 
+        if (method === 'GET' && path === '/admin/payments/pix-settings') {
+          return jsonResponse(route, 200, studioPixSettings)
+        }
+
+        if (method === 'PUT' && path === '/admin/payments/pix-settings') {
+          const body = request.postDataJSON() as typeof studioPixSettings
+          Object.assign(studioPixSettings, body)
+          return jsonResponse(route, 200, studioPixSettings)
+        }
+
         if (method === 'POST' && path === '/admin/payments/generate-monthly') {
           const body = (request.postDataJSON() ?? {}) as { referenceMonth?: string; dryRun?: boolean }
           const refMonth = body.referenceMonth || currentMonthLocal()
@@ -1271,6 +1291,9 @@ export async function installMockApi(
               createdByName: currentAuthUser.name,
               createdAt: now,
               updatedAt: now,
+              pixTxid: `MKE2E${nextSeq}`,
+              pixCopyPaste: '00020126400014br.gov.bcb.pix0118pix@mkstudio.com.br6304ABCD',
+              pixQrCodeDataUrl: 'data:image/svg+xml;base64,PHN2Zy8+',
             }
             payments.set(created.id, created)
             return jsonResponse(route, 201, created)
@@ -1283,6 +1306,24 @@ export async function installMockApi(
             .filter((p) => p.studentId === studentPaymentsMatch[1])
             .sort((a, b) => b.dueDate.localeCompare(a.dueDate))
           return jsonResponse(route, 200, list)
+        }
+
+        const pixIssueMatch = /^\/admin\/payments\/([^/]+)\/pix$/.exec(path)
+        if (method === 'POST' && pixIssueMatch) {
+          const target = payments.get(pixIssueMatch[1])
+          if (!target) {
+            return jsonResponse(route, 404, { status: 404, message: 'Cobrança não encontrada.' })
+          }
+          const updated: PaymentItem = {
+            ...target,
+            paymentMethod: 'PIX',
+            pixTxid: `MKRENEW${nextSeq++}`,
+            pixCopyPaste: '00020126400014br.gov.bcb.pix0118pix@mkstudio.com.br6304EFGH',
+            pixQrCodeDataUrl: 'data:image/svg+xml;base64,PHN2Zy8+',
+            updatedAt: new Date().toISOString(),
+          }
+          payments.set(updated.id, updated)
+          return jsonResponse(route, 200, updated)
         }
 
         const payMatch = /^\/admin\/payments\/([^/]+)\/pay$/.exec(path)

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Check, Copy, QrCode, ReceiptText, X } from 'lucide-react'
+import { PixChargeModal } from '../../components/PixChargeModal'
 import { formatCurrencyBRL } from '../../services/billingService'
 import type {
   StudentBillingResponse,
@@ -26,6 +27,7 @@ async function copyText(value: string): Promise<boolean> {
 export function StudentBillingTab({ data }: StudentBillingTabProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [receiptPayment, setReceiptPayment] = useState<StudentPortalPayment | null>(null)
+  const [qrPayment, setQrPayment] = useState<StudentPortalPayment | null>(null)
 
   async function handleCopy(id: string, value: string) {
     await copyText(value)
@@ -150,23 +152,36 @@ export function StudentBillingTab({ data }: StudentBillingTabProps) {
 
                 <div className="mt-3 flex flex-wrap gap-2">
                   {payment.status === 'PENDING' && payment.pixPayload && (
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(payment.id, payment.pixPayload!)}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-mk-ink px-3.5 text-xs font-medium text-white transition hover:bg-mk-ink/90 dark:bg-mk-ivory dark:text-mk-ink"
-                    >
-                      {copiedId === payment.id ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
-                          Pix Copia e Cola copiado
-                        </>
-                      ) : (
-                        <>
-                          <QrCode className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
-                          Copiar Pix Copia e Cola
-                        </>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(payment.id, payment.pixPayload!)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-mk-ink px-3.5 text-xs font-medium text-white transition hover:bg-mk-ink/90 dark:bg-mk-ivory dark:text-mk-ink"
+                      >
+                        {copiedId === payment.id ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                            Pix Copia e Cola copiado
+                          </>
+                        ) : (
+                          <>
+                            <QrCode className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                            Copiar Pix Copia e Cola
+                          </>
+                        )}
+                      </button>
+
+                      {payment.pixQrCodeDataUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setQrPayment(payment)}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-mk-input bg-white px-3 text-xs font-medium text-mk-ink transition hover:bg-mk-surface dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+                        >
+                          <QrCode className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" aria-hidden="true" />
+                          Ver QR Code
+                        </button>
                       )}
-                    </button>
+                    </>
                   )}
 
                   {payment.status === 'PAID' && payment.receiptCode && (
@@ -185,6 +200,17 @@ export function StudentBillingTab({ data }: StudentBillingTabProps) {
           </ul>
         )}
       </section>
+
+      {qrPayment && (
+        <PixChargeModal
+          title={qrPayment.description}
+          subtitle={data.pixInfo.recipientName}
+          amountCents={qrPayment.amountCents}
+          pixCopyPaste={qrPayment.pixPayload}
+          pixQrCodeDataUrl={qrPayment.pixQrCodeDataUrl}
+          onClose={() => setQrPayment(null)}
+        />
+      )}
 
       {receiptPayment && (
         <div

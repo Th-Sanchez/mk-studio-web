@@ -35,6 +35,7 @@ import {
   createPayment,
   fetchStudentPayments,
   formatCurrencyBRL,
+  issuePaymentPix,
   markPaymentPaid,
   reopenPayment,
   type CreatePaymentPayload,
@@ -600,6 +601,23 @@ export function StudentDetailPage() {
       showToast('Cobrança reaberta como pendente')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao reabrir cobrança.')
+    } finally {
+      setUpdatingPaymentId(null)
+    }
+  }
+
+  async function handleIssuePix(payment: PaymentItem): Promise<PaymentItem | void> {
+    if (!student) return
+    setUpdatingPaymentId(payment.id)
+    setError(null)
+    try {
+      const updated = await issuePaymentPix(payment.id)
+      const refreshed = await fetchStudentPayments(student.id)
+      setPayments(refreshed)
+      showToast('QR Code Pix atualizado')
+      return updated
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao emitir cobrança Pix.')
     } finally {
       setUpdatingPaymentId(null)
     }
@@ -1393,6 +1411,7 @@ export function StudentDetailPage() {
               onMarkPaid={handleMarkPaid}
               onReopenPayment={handleReopenPayment}
               onCancelPayment={handleCancelPayment}
+              onIssuePix={handleIssuePix}
               onSaveBillingPlan={handleSaveBillingPlan}
             />
           )}

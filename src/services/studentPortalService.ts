@@ -103,6 +103,7 @@ export interface StudentPortalPayment {
   paymentMethod: PaymentMethod | null
   receiptCode: string | null
   pixPayload: string | null
+  pixQrCodeDataUrl?: string | null
 }
 
 export interface StudentBillingResponse {

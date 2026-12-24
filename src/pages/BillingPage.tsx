@@ -8,6 +8,7 @@ import {
   CircleDollarSign,
   MessageCircle,
   Plus,
+  QrCode,
   RotateCcw,
   Search,
   Sparkles,
@@ -16,6 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import { AppShell } from '../components/AppShell'
+import { PixChargeModal } from '../components/PixChargeModal'
 import { ApiError } from '../services/api'
 import { clearLocalSession } from '../services/authService'
 import {
@@ -27,14 +29,19 @@ import {
   fetchMonthlyBilling,
   formatCurrencyBRL,
   generateMonthlyBilling,
+  fetchStudioPixSettings,
+  issuePaymentPix,
   markPaymentPaid,
   parseCurrencyToCents,
   reopenPayment,
+  updateStudioPixSettings,
   type GenerateMonthlyBillingResponse,
   type MonthlyBillingSummary,
   type PaymentFilterStatus,
   type PaymentItem,
   type PaymentMethod,
+  type PixKeyType,
+  type StudioPixSettings,
 } from '../services/billingService'
 import { fetchStudents } from '../services/studentService'
 import type { StudentListItem } from '../types/anamnesis'
@@ -106,6 +113,18 @@ export function BillingPage() {
   const [methodById, setMethodById] = useState<Record<string, PaymentMethod>>({})
   const [busyPaymentId, setBusyPaymentId] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [pixModalPayment, setPixModalPayment] = useState<PaymentItem | null>(null)
+  const [copiedPixId, setCopiedPixId] = useState<string | null>(null)
+  const [showPixSettings, setShowPixSettings] = useState(false)
+  const [pixSettings, setPixSettings] = useState<StudioPixSettings>({
+    pixKey: '',
+    pixKeyType: 'EMAIL',
+    recipientName: '',
+    city: '',
+    instructions: '',
+  })
+  const [loadingPixSettings, setLoadingPixSettings] = useState(false)
+  const [savingPixSettings, setSavingPixSettings] = useState(false)
   const [batchPreview, setBatchPreview] = useState<GenerateMonthlyBillingResponse | null>(null)
   const [previewingBatch, setPreviewingBatch] = useState(false)
   const [generatingBatch, setGeneratingBatch] = useState(false)
@@ -298,6 +317,74 @@ export function BillingPage() {
     }
   }
 
+  async function handleCopyPix(payment: PaymentItem) {
+    if (!payment.pixCopyPaste) return
+    try {
+      await navigator.clipboard?.writeText(payment.pixCopyPaste)
+    } catch {
+      // Fallback silencioso
+    }
+    setCopiedPixId(payment.id)
+    window.setTimeout(() => {
+      setCopiedPixId((curr) => (curr === payment.id ? null : curr))
+    }, 2000)
+  }
+
+  async function handleTogglePixSettings() {
+    if (showPixSettings) {
+      setShowPixSettings(false)
+      return
+    }
+    setShowPixSettings(true)
+    setLoadingPixSettings(true)
+    setErrorMessage(null)
+    try {
+      const current = await fetchStudioPixSettings()
+      setPixSettings(current)
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Não foi possível carregar a chave Pix do estúdio.',
+      )
+    } finally {
+      setLoadingPixSettings(false)
+    }
+  }
+
+  async function handleSavePixSettings(e: FormEvent) {
+    e.preventDefault()
+    setSavingPixSettings(true)
+    setErrorMessage(null)
+    try {
+      const saved = await updateStudioPixSettings(pixSettings)
+      setPixSettings(saved)
+      setShowPixSettings(false)
+      setFeedbackMessage('Chave Pix do estúdio salva com sucesso.')
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Não foi possível salvar a chave Pix do estúdio.',
+      )
+    } finally {
+      setSavingPixSettings(false)
+    }
+  }
+
+  async function handleIssuePix(payment: PaymentItem) {
+    setBusyPaymentId(payment.id)
+    setErrorMessage(null)
+    try {
+      const updated = await issuePaymentPix(payment.id)
+      setPixModalPayment(updated)
+      setFeedbackMessage(`Pix atualizado para ${updated.studentFullName}.`)
+      setReloadKey((k) => k + 1)
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Não foi possível emitir o QR Code Pix.',
+      )
+    } finally {
+      setBusyPaymentId(null)
+    }
+  }
+
   async function handleMarkPaid(payment: PaymentItem) {
     const method = methodById[payment.id] || 'PIX'
     setBusyPaymentId(payment.id)
@@ -370,6 +457,15 @@ export function BillingPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            aria-expanded={showPixSettings}
+            onClick={() => void handleTogglePixSettings()}
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-mk-rule bg-white px-3 text-xs font-medium text-mk-ink transition hover:border-mk-gold dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
+          >
+            <QrCode className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" aria-hidden="true" />
+            <span>Chave Pix</span>
+          </button>
+          <button
+            type="button"
             disabled={previewingBatch || generatingBatch}
             onClick={() => void handlePreviewMonthlyBatch()}
             className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-mk-rule bg-white px-3 text-xs font-medium text-mk-ink transition hover:border-mk-ink disabled:opacity-50 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory dark:hover:border-mk-gold"
@@ -397,6 +493,150 @@ export function BillingPage() {
       }
     >
       <div className="space-y-4">
+        {showPixSettings && (
+          <section
+            aria-label="Configuração da chave Pix do estúdio"
+            className="rounded-xl border border-mk-rule bg-white p-5 dark:border-mk-dark-rule dark:bg-mk-dark-surface"
+          >
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div>
+                <h3 className="flex items-center gap-2 font-display text-base font-medium text-mk-ink dark:text-mk-ivory">
+                  <QrCode className="h-4 w-4 text-mk-gold" aria-hidden="true" />
+                  Chave Pix do estúdio
+                </h3>
+                <p className="text-xs text-mk-muted dark:text-mk-dark-muted">
+                  Usada para gerar o QR Code e o Pix Copia e Cola diretamente nas cobranças.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar configuração Pix"
+                onClick={() => setShowPixSettings(false)}
+                className="rounded-lg p-1 text-mk-muted hover:text-mk-ink dark:text-mk-dark-muted dark:hover:text-mk-ivory"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {loadingPixSettings ? (
+              <p className="text-xs text-mk-muted dark:text-mk-dark-muted">Carregando...</p>
+            ) : (
+              <form onSubmit={handleSavePixSettings} className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="pix-settings-type" className={LABEL_CLASS}>
+                    Tipo de chave
+                  </label>
+                  <select
+                    id="pix-settings-type"
+                    value={pixSettings.pixKeyType}
+                    onChange={(e) =>
+                      setPixSettings((prev) => ({
+                        ...prev,
+                        pixKeyType: e.target.value as PixKeyType,
+                      }))
+                    }
+                    className={INPUT_CLASS}
+                  >
+                    <option value="EMAIL">E-mail</option>
+                    <option value="CPF">CPF</option>
+                    <option value="CNPJ">CNPJ</option>
+                    <option value="PHONE">Telefone</option>
+                    <option value="RANDOM">Chave aleatória</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="pix-settings-key" className={LABEL_CLASS}>
+                    Chave Pix
+                  </label>
+                  <input
+                    id="pix-settings-key"
+                    type="text"
+                    required
+                    maxLength={140}
+                    value={pixSettings.pixKey}
+                    onChange={(e) =>
+                      setPixSettings((prev) => ({ ...prev, pixKey: e.target.value }))
+                    }
+                    placeholder="sua@chavepix.com.br"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="pix-settings-recipient" className={LABEL_CLASS}>
+                    Nome do recebedor
+                  </label>
+                  <input
+                    id="pix-settings-recipient"
+                    type="text"
+                    required
+                    maxLength={80}
+                    value={pixSettings.recipientName}
+                    onChange={(e) =>
+                      setPixSettings((prev) => ({ ...prev, recipientName: e.target.value }))
+                    }
+                    placeholder="MK STUDIO PERSONAL"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="pix-settings-city" className={LABEL_CLASS}>
+                    Cidade
+                  </label>
+                  <input
+                    id="pix-settings-city"
+                    type="text"
+                    required
+                    maxLength={40}
+                    value={pixSettings.city}
+                    onChange={(e) =>
+                      setPixSettings((prev) => ({ ...prev, city: e.target.value }))
+                    }
+                    placeholder="PIRACAIA"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label htmlFor="pix-settings-instructions" className={LABEL_CLASS}>
+                    Instruções ao aluno (opcional)
+                  </label>
+                  <input
+                    id="pix-settings-instructions"
+                    type="text"
+                    maxLength={300}
+                    value={pixSettings.instructions}
+                    onChange={(e) =>
+                      setPixSettings((prev) => ({ ...prev, instructions: e.target.value }))
+                    }
+                    placeholder="Após realizar o Pix, envie o comprovante ao estúdio."
+                    className={INPUT_CLASS}
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 sm:col-span-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowPixSettings(false)}
+                    className="h-9 rounded-lg border border-mk-rule px-3 text-xs font-medium text-mk-muted hover:text-mk-ink dark:border-mk-dark-rule dark:text-mk-dark-muted"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingPixSettings}
+                    className="h-9 rounded-lg bg-mk-ink px-4 text-xs font-medium text-white transition hover:bg-mk-ink/90 disabled:opacity-60 dark:bg-mk-ivory dark:text-mk-ink"
+                  >
+                    {savingPixSettings ? 'Salvando...' : 'Salvar chave Pix'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
+        )}
+
         {studentFilterId && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-mk-gold/40 bg-mk-gold/5 px-4 py-2.5 text-xs text-mk-ink dark:border-mk-gold/30 dark:bg-mk-dark-surface dark:text-mk-ivory">
             <span>
@@ -917,6 +1157,39 @@ export function BillingPage() {
                     <div className="flex flex-wrap items-center gap-1.5">
                       {payment.status === 'PENDING' && (
                         <>
+                          {payment.pixCopyPaste && (
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyPix(payment)}
+                              aria-label={`Copiar Pix de ${payment.studentFullName}`}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-ink transition hover:border-mk-gold disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+                            >
+                              {copiedPixId === payment.id ? (
+                                <Check className="h-3.5 w-3.5 text-mk-emerald" aria-hidden="true" />
+                              ) : (
+                                <QrCode className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" aria-hidden="true" />
+                              )}
+                              <span>{copiedPixId === payment.id ? 'Copiado' : 'Copiar Pix'}</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            aria-label={`QR Code Pix de ${payment.studentFullName}`}
+                            onClick={() => {
+                              if (payment.pixCopyPaste) {
+                                setPixModalPayment(payment)
+                              } else {
+                                void handleIssuePix(payment)
+                              }
+                            }}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-mk-rule bg-white px-2.5 text-xs font-medium text-mk-ink transition hover:border-mk-gold disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+                          >
+                            <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{payment.pixCopyPaste ? 'QR Code' : 'Gerar Pix'}</span>
+                          </button>
+
                           <select
                             aria-label={`Forma de pagamento de ${payment.studentFullName}`}
                             value={selectedMethod}
@@ -1028,6 +1301,19 @@ export function BillingPage() {
           )}
         </section>
       </div>
+
+      {pixModalPayment && (
+        <PixChargeModal
+          title={pixModalPayment.description}
+          subtitle={pixModalPayment.studentFullName}
+          amountCents={pixModalPayment.amountCents}
+          pixCopyPaste={pixModalPayment.pixCopyPaste}
+          pixQrCodeDataUrl={pixModalPayment.pixQrCodeDataUrl}
+          renewing={busyPaymentId === pixModalPayment.id}
+          onRenew={() => handleIssuePix(pixModalPayment)}
+          onClose={() => setPixModalPayment(null)}
+        />
+      )}
     </AppShell>
   )
 }

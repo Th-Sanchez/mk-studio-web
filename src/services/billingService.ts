@@ -42,6 +42,19 @@ export interface PaymentItem {
   createdByName: string | null
   createdAt: string
   updatedAt: string
+  pixTxid?: string | null
+  pixCopyPaste?: string | null
+  pixQrCodeDataUrl?: string | null
+}
+
+export type PixKeyType = 'EMAIL' | 'CPF' | 'CNPJ' | 'PHONE' | 'RANDOM'
+
+export interface StudioPixSettings {
+  pixKey: string
+  pixKeyType: PixKeyType
+  recipientName: string
+  city: string
+  instructions: string
 }
 
 export interface MonthlyBillingSummary {
@@ -200,6 +213,31 @@ export function deletePayment(paymentId: string): Promise<void> {
   return apiRequest<void>(
     `/admin/payments/${paymentId}`,
     { method: 'DELETE' },
+    true,
+  )
+}
+
+export function issuePaymentPix(paymentId: string): Promise<PaymentItem> {
+  return apiRequest<PaymentItem>(
+    `/admin/payments/${paymentId}/pix`,
+    { method: 'POST' },
+    true,
+  )
+}
+
+export function fetchStudioPixSettings(): Promise<StudioPixSettings> {
+  return apiRequest<StudioPixSettings>('/admin/payments/pix-settings', {}, true)
+}
+
+export function updateStudioPixSettings(
+  payload: StudioPixSettings,
+): Promise<StudioPixSettings> {
+  return apiRequest<StudioPixSettings>(
+    '/admin/payments/pix-settings',
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    },
     true,
   )
 }

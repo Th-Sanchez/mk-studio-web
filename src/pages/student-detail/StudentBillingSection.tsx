@@ -7,10 +7,12 @@ import {
   MessageCircle,
   Pencil,
   Plus,
+  QrCode,
   RotateCcw,
   Trash2,
   X,
 } from 'lucide-react'
+import { PixChargeModal } from '../../components/PixChargeModal'
 import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS_LABELS,
@@ -39,6 +41,7 @@ interface StudentBillingSectionProps {
   onMarkPaid: (payment: PaymentItem, method: PaymentMethod) => Promise<void>
   onReopenPayment?: (payment: PaymentItem) => Promise<void>
   onCancelPayment?: (payment: PaymentItem) => Promise<void>
+  onIssuePix?: (payment: PaymentItem) => Promise<PaymentItem | void>
   onSaveBillingPlan?: (payload: UpdateStudentBillingPlanPayload) => Promise<void>
 }
 
@@ -80,6 +83,7 @@ export function StudentBillingSection({
   onMarkPaid,
   onReopenPayment,
   onCancelPayment,
+  onIssuePix,
   onSaveBillingPlan,
 }: StudentBillingSectionProps) {
   const hasPlan = Boolean(monthlyFeeCents && billingDueDay)
@@ -107,6 +111,8 @@ export function StudentBillingSection({
   )
   const [planError, setPlanError] = useState<string | null>(null)
   const [savingPlan, setSavingPlan] = useState(false)
+  const [pixModalPayment, setPixModalPayment] = useState<PaymentItem | null>(null)
+  const [copiedPixId, setCopiedPixId] = useState<string | null>(null)
 
   function handleToggleCreateForm() {
     if (!showForm) {
@@ -558,6 +564,50 @@ export function StudentBillingSection({
                 <div className="flex flex-wrap items-center gap-1.5">
                   {payment.status === 'PENDING' && (
                     <>
+                      {payment.pixCopyPaste && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard?.writeText(payment.pixCopyPaste!)
+                            } catch {
+                              // Fallback silencioso
+                            }
+                            setCopiedPixId(payment.id)
+                            window.setTimeout(() => {
+                              setCopiedPixId((curr) => (curr === payment.id ? null : curr))
+                            }, 2000)
+                          }}
+                          className="inline-flex h-7 items-center gap-1 rounded-lg border border-mk-rule bg-white px-2 text-[11px] font-medium text-mk-ink transition hover:border-mk-gold dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+                        >
+                          {copiedPixId === payment.id ? (
+                            <Check className="h-3 w-3 text-mk-emerald" aria-hidden="true" />
+                          ) : (
+                            <QrCode className="h-3 w-3 text-mk-gold-text dark:text-mk-gold" aria-hidden="true" />
+                          )}
+                          {copiedPixId === payment.id ? 'Copiado' : 'Copiar Pix'}
+                        </button>
+                      )}
+
+                      {(payment.pixCopyPaste || onIssuePix) && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            if (payment.pixCopyPaste) {
+                              setPixModalPayment(payment)
+                            } else if (onIssuePix) {
+                              const updated = await onIssuePix(payment)
+                              if (updated) setPixModalPayment(updated)
+                            }
+                          }}
+                          className="inline-flex h-7 items-center gap-1 rounded-lg border border-mk-rule bg-white px-2 text-[11px] font-medium text-mk-ink transition hover:border-mk-gold disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+                        >
+                          <QrCode className="h-3 w-3" aria-hidden="true" />
+                          {payment.pixCopyPaste ? 'QR Code' : 'Gerar Pix'}
+                        </button>
+                      )}
+
                       <select
                         aria-label={`Forma de pagamento de ${payment.description}`}
                         value={selectedMethod}
@@ -637,6 +687,26 @@ export function StudentBillingSection({
             )
           })}
         </ul>
+      )}
+
+      {pixModalPayment && (
+        <PixChargeModal
+          title={pixModalPayment.description}
+          subtitle={studentName}
+          amountCents={pixModalPayment.amountCents}
+          pixCopyPaste={pixModalPayment.pixCopyPaste}
+          pixQrCodeDataUrl={pixModalPayment.pixQrCodeDataUrl}
+          renewing={updatingPaymentId === pixModalPayment.id}
+          onRenew={
+            onIssuePix
+              ? async () => {
+                  const updated = await onIssuePix(pixModalPayment)
+                  if (updated) setPixModalPayment(updated)
+                }
+              : undefined
+          }
+          onClose={() => setPixModalPayment(null)}
+        />
       )}
     </section>
   )

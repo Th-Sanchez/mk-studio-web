@@ -404,4 +404,66 @@ describe('BillingPage', () => {
       expect(screen.getByText(/—\s*Plano 3x — Dezembro\/2026/)).toBeInTheDocument()
     })
   })
+
+  it('configura chave Pix do estúdio, exibe Copiar Pix e abre QR Code Pix', async () => {
+    const pendingWithPix = makePayment({
+      id: 'pay-pix-pending',
+      studentFullName: 'Maria Silva',
+      status: 'PENDING',
+      paymentMethod: 'PIX',
+      pixTxid: 'MKTEST1',
+      pixCopyPaste: '000201BRCODEPIX9999',
+      pixQrCodeDataUrl: 'data:image/svg+xml;base64,PHN2Zy8+',
+    })
+
+    vi.spyOn(billingService, 'fetchMonthlyBilling').mockResolvedValue(
+      makeSummary([pendingWithPix]),
+    )
+    vi.spyOn(billingService, 'fetchStudioPixSettings').mockResolvedValue({
+      pixKey: 'pix@mkstudio.com.br',
+      pixKeyType: 'EMAIL',
+      recipientName: 'MK STUDIO',
+      city: 'PIRACAIA',
+      instructions: 'Envie o comprovante.',
+    })
+    const savePixSpy = vi
+      .spyOn(billingService, 'updateStudioPixSettings')
+      .mockResolvedValue({
+        pixKey: 'financeiro@mkstudio.com.br',
+        pixKeyType: 'EMAIL',
+        recipientName: 'MK STUDIO',
+        city: 'PIRACAIA',
+        instructions: 'Envie o comprovante.',
+      })
+    const issueSpy = vi
+      .spyOn(billingService, 'issuePaymentPix')
+      .mockResolvedValue({ ...pendingWithPix, pixCopyPaste: '000201BRCODEPIXNEW' })
+
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/financeiro']}>
+        <Routes>
+          <Route path="/financeiro" element={<BillingPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await user.click(await screen.findByRole('button', { name: /chave pix/i }))
+    const keyInput = await screen.findByLabelText(/^chave pix$/i)
+    await user.clear(keyInput)
+    await user.type(keyInput, 'financeiro@mkstudio.com.br')
+    await user.click(screen.getByRole('button', { name: /salvar chave pix/i }))
+    await waitFor(() =>
+      expect(savePixSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ pixKey: 'financeiro@mkstudio.com.br' }),
+      ),
+    )
+
+    await user.click(screen.getByRole('button', { name: /qr code pix de maria silva/i }))
+    expect(screen.getByRole('dialog', { name: /cobrança pix/i })).toBeInTheDocument()
+    expect(screen.getByAltText(/qr code pix de mensalidade/i)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /atualizar qr code/i }))
+    await waitFor(() => expect(issueSpy).toHaveBeenCalledWith('pay-pix-pending'))
+  })
 })
