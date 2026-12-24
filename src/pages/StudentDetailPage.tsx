@@ -70,6 +70,15 @@ import {
 } from '../services/studentService'
 import { listTeamUsers, type TeamUser } from '../services/userService'
 import {
+  createStudentWorkout,
+  deleteStudentWorkout,
+  duplicateStudentWorkout,
+  fetchStudentWorkouts,
+  updateStudentWorkout,
+  type WorkoutPlanItem,
+  type WorkoutPlanPayload,
+} from '../services/workoutService'
+import {
   GENDER_LABELS,
   PRIMARY_GOAL_LABELS,
   STATUS_LABELS,
@@ -104,6 +113,7 @@ import {
 } from './student-detail/StudentAttendanceSection'
 import { StudentBillingSection } from './student-detail/StudentBillingSection'
 import { TrainingNotesTab } from './student-detail/TrainingNotesTab'
+import { WorkoutPlansSection } from './student-detail/WorkoutPlansSection'
 
 const ALL_DETAIL_TABS = [
   { id: 'assessment', label: 'Avaliação & Notas', Icon: Activity, adminOnly: false },
@@ -159,6 +169,7 @@ export function StudentDetailPage() {
   const [student, setStudent] = useState<StudentDetail | null>(null)
   const [anamnesisHistory, setAnamnesisHistory] = useState<AnamnesisHistoryItem[]>([])
   const [trainingNotes, setTrainingNotes] = useState<TrainingNoteItem[]>([])
+  const [workoutPlans, setWorkoutPlans] = useState<WorkoutPlanItem[]>([])
   const [attendanceSummary, setAttendanceSummary] = useState<StudentAttendanceSummary | null>(null)
   const [instructors, setInstructors] = useState<TeamUser[]>([])
   const [updatingAttendanceId, setUpdatingAttendanceId] = useState<string | null>(null)
@@ -258,6 +269,10 @@ export function StudentDetailPage() {
       fetchStudentDetail(id),
       fetchStudentAnamnesisHistory(id),
       fetchStudentTrainingNotes(id),
+      fetchStudentWorkouts(id).catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 401) throw err
+        return [] as WorkoutPlanItem[]
+      }),
       fetchStudentAttendance(id).catch((err: unknown) => {
         if (err instanceof ApiError && err.status === 401) throw err
         return null
@@ -275,11 +290,12 @@ export function StudentDetailPage() {
             return [] as TeamUser[]
           }),
     ])
-      .then(([detail, history, notes, attendance, studentPayments, teamUsers]) => {
+      .then(([detail, history, notes, workouts, attendance, studentPayments, teamUsers]) => {
         if (cancelled) return
         setStudent(detail)
         setAnamnesisHistory(history)
         setTrainingNotes(sortTrainingNotes(notes))
+        setWorkoutPlans(workouts)
         setAttendanceSummary(attendance)
         setPayments(studentPayments)
         setInstructors(teamUsers)
@@ -1207,6 +1223,40 @@ export function StudentDetailPage() {
 
           {activeTab === 'training' && (
             <>
+              <WorkoutPlansSection
+                studentId={student.id}
+                plans={workoutPlans}
+                allowDelete={!isInstructor}
+                onCreatePlan={async (payload: WorkoutPlanPayload) => {
+                  const created = await createStudentWorkout(student.id, payload)
+                  const refreshed = await fetchStudentWorkouts(student.id)
+                  setWorkoutPlans(refreshed)
+                  return created
+                }}
+                onUpdatePlan={async (planId: string, payload: WorkoutPlanPayload) => {
+                  const updated = await updateStudentWorkout(student.id, planId, payload)
+                  const refreshed = await fetchStudentWorkouts(student.id)
+                  setWorkoutPlans(refreshed)
+                  return updated
+                }}
+                onDuplicatePlan={async (planId: string) => {
+                  const copy = await duplicateStudentWorkout(student.id, planId)
+                  const refreshed = await fetchStudentWorkouts(student.id)
+                  setWorkoutPlans(refreshed)
+                  return copy
+                }}
+                onDeletePlan={async (planId: string) => {
+                  await deleteStudentWorkout(student.id, planId)
+                  const refreshed = await fetchStudentWorkouts(student.id)
+                  setWorkoutPlans(refreshed)
+                }}
+                onWorkoutsChanged={async () => {
+                  const refreshed = await fetchStudentWorkouts(student.id)
+                  setWorkoutPlans(refreshed)
+                }}
+                onFeedback={showToast}
+                onError={(message) => setError(message)}
+              />
               <StudentAttendanceSection
                 key={`attendance-${sessionFormState.key}`}
                 studentId={student.id}

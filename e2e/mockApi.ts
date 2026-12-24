@@ -188,6 +188,79 @@ interface RetentionPreviewMock {
   candidates: RetentionCandidateMock[]
 }
 
+interface WorkoutExerciseMock {
+  id: string
+  exerciseOrder: number
+  name: string
+  muscleGroup: string | null
+  setsCount: number
+  repsTarget: string
+  targetLoadKg: number | null
+  restSeconds: number | null
+  notes: string | null
+  latestLoadKg: number | null
+  latestPerformedDate: string | null
+  previousLoadKg: number | null
+  loadDeltaKg: number | null
+  logsCount: number
+}
+
+interface WorkoutPlanMock {
+  id: string
+  studentId: string
+  divisionLabel: string
+  title: string
+  goalNotes: string | null
+  active: boolean
+  displayOrder: number
+  createdByName: string | null
+  createdAt: string
+  updatedAt: string
+  exercises: WorkoutExerciseMock[]
+}
+
+interface WorkoutExerciseLogMock {
+  id: string
+  workoutExerciseId: string
+  exerciseName: string
+  divisionLabel: string
+  performedDate: string
+  setsCompleted: number | null
+  repsPerformed: string | null
+  loadKg: number
+  notes: string | null
+  recordedByName: string | null
+  createdAt: string
+}
+
+interface WorkoutExercisePayloadMock {
+  id?: string
+  name: string
+  muscleGroup?: string | null
+  setsCount: number
+  repsTarget: string
+  targetLoadKg?: number | null
+  restSeconds?: number | null
+  notes?: string | null
+}
+
+interface WorkoutPlanPayloadMock {
+  divisionLabel: string
+  title: string
+  goalNotes?: string | null
+  active?: boolean
+  displayOrder?: number
+  exercises: WorkoutExercisePayloadMock[]
+}
+
+interface WorkoutExerciseLogPayloadMock {
+  performedDate: string
+  setsCompleted?: number | null
+  repsPerformed?: string | null
+  loadKg: number
+  notes?: string | null
+}
+
 export const MOCK_TERMS = {
   version: 'v1',
   title: 'TERMO DE RESPONSABILIDADE – MK STUDIO',
@@ -400,6 +473,8 @@ export async function installMockApi(
   const students = new Map<string, StudentDetail>()
   const anamnesisHistoryByStudent = new Map<string, AnamnesisHistoryItem[]>()
   const trainingNotesByStudent = new Map<string, TrainingNoteItem[]>()
+  const workoutsByStudent = new Map<string, WorkoutPlanMock[]>()
+  const exerciseLogsById = new Map<string, WorkoutExerciseLogMock[]>()
   const sessions = new Map<string, TrainingSessionItem>()
   const payments = new Map<string, PaymentItem>()
 
@@ -1348,6 +1423,216 @@ export async function installMockApi(
             trainingNotes: trainingNotesByStudent.get(student.id) ?? [],
           }),
         })
+      }
+
+      // --- Ficha de treino estruturada (/admin/students/:id/workouts/**) ---
+      const workoutLogItemMatch =
+        /^\/admin\/students\/([^/]+)\/workouts\/([^/]+)\/exercises\/([^/]+)\/logs\/([^/]+)$/.exec(
+          path,
+        )
+      if (workoutLogItemMatch && method === 'DELETE') {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        const [, , , exerciseId, logId] = workoutLogItemMatch
+        const existingLogs = exerciseLogsById.get(exerciseId) ?? []
+        exerciseLogsById.set(
+          exerciseId,
+          existingLogs.filter((l) => l.id !== logId),
+        )
+        return route.fulfill({ status: 204, body: '' })
+      }
+
+      const workoutLogsMatch =
+        /^\/admin\/students\/([^/]+)\/workouts\/([^/]+)\/exercises\/([^/]+)\/logs$/.exec(path)
+      if (workoutLogsMatch) {
+        const [, studentId, planId, exerciseId] = workoutLogsMatch
+        const plans = workoutsByStudent.get(studentId) ?? []
+        const plan = plans.find((p) => p.id === planId)
+        const exercise = plan?.exercises.find((ex) => ex.id === exerciseId)
+        if (!plan || !exercise) {
+          return jsonResponse(route, 404, { status: 404, message: 'Exercício não encontrado.' })
+        }
+        if (method === 'GET') {
+          return jsonResponse(route, 200, exerciseLogsById.get(exerciseId) ?? [])
+        }
+        if (method === 'POST') {
+          const body = request.postDataJSON() as WorkoutExerciseLogPayloadMock
+          const newLog: WorkoutExerciseLogMock = {
+            id: `80000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`,
+            workoutExerciseId: exerciseId,
+            exerciseName: exercise.name,
+            divisionLabel: plan.divisionLabel,
+            performedDate: body.performedDate,
+            setsCompleted: body.setsCompleted ?? null,
+            repsPerformed: body.repsPerformed ?? null,
+            loadKg: body.loadKg,
+            notes: body.notes ?? null,
+            recordedByName: currentAuthUser.name,
+            createdAt: new Date().toISOString(),
+          }
+          const updatedLogs = [newLog, ...(exerciseLogsById.get(exerciseId) ?? [])].sort((a, b) =>
+            b.performedDate.localeCompare(a.performedDate),
+          )
+          exerciseLogsById.set(exerciseId, updatedLogs)
+          return jsonResponse(route, 201, newLog)
+        }
+      }
+
+      const workoutDuplicateMatch =
+        /^\/admin\/students\/([^/]+)\/workouts\/([^/]+)\/duplicate$/.exec(path)
+      if (workoutDuplicateMatch && method === 'POST') {
+        const [, studentId, planId] = workoutDuplicateMatch
+        const plans = workoutsByStudent.get(studentId) ?? []
+        const source = plans.find((p) => p.id === planId)
+        if (!source) {
+          return jsonResponse(route, 404, { status: 404, message: 'Divisão não encontrada.' })
+        }
+        const used = new Set(plans.map((p) => p.divisionLabel.toUpperCase()))
+        const nextLabel = ['A', 'B', 'C', 'D', 'E', 'F'].find((l) => !used.has(l)) ?? `${source.divisionLabel}2`
+        const now = new Date().toISOString()
+        const copy: WorkoutPlanMock = {
+          ...source,
+          id: `70000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`,
+          divisionLabel: nextLabel,
+          title: `${source.title} (Cópia)`,
+          displayOrder: plans.length,
+          createdAt: now,
+          updatedAt: now,
+          exercises: source.exercises.map((ex, idx) => ({
+            ...ex,
+            id: `71000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`,
+            exerciseOrder: idx,
+            latestLoadKg: null,
+            latestPerformedDate: null,
+            previousLoadKg: null,
+            loadDeltaKg: null,
+            logsCount: 0,
+          })),
+        }
+        workoutsByStudent.set(studentId, [...plans, copy])
+        return jsonResponse(route, 201, copy)
+      }
+
+      const workoutItemMatch = /^\/admin\/students\/([^/]+)\/workouts\/([^/]+)$/.exec(path)
+      if (workoutItemMatch) {
+        const [, studentId, planId] = workoutItemMatch
+        const plans = workoutsByStudent.get(studentId) ?? []
+        const target = plans.find((p) => p.id === planId)
+        if (!target) {
+          return jsonResponse(route, 404, { status: 404, message: 'Divisão não encontrada.' })
+        }
+        if (method === 'PUT') {
+          const body = request.postDataJSON() as WorkoutPlanPayloadMock
+          const now = new Date().toISOString()
+          const updated: WorkoutPlanMock = {
+            ...target,
+            divisionLabel: body.divisionLabel.trim().toUpperCase(),
+            title: body.title.trim(),
+            goalNotes: body.goalNotes ?? null,
+            updatedAt: now,
+            exercises: body.exercises.map((ex, idx) => {
+              const id = ex.id ?? `71000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`
+              const logs = exerciseLogsById.get(id) ?? []
+              const latest = logs[0]?.loadKg ?? null
+              const prev = logs[1]?.loadKg ?? null
+              return {
+                id,
+                exerciseOrder: idx,
+                name: ex.name.trim(),
+                muscleGroup: ex.muscleGroup ?? null,
+                setsCount: ex.setsCount,
+                repsTarget: ex.repsTarget.trim(),
+                targetLoadKg: ex.targetLoadKg ?? null,
+                restSeconds: ex.restSeconds ?? null,
+                notes: ex.notes ?? null,
+                latestLoadKg: latest,
+                latestPerformedDate: logs[0]?.performedDate ?? null,
+                previousLoadKg: prev,
+                loadDeltaKg: latest !== null && prev !== null ? latest - prev : null,
+                logsCount: logs.length,
+              }
+            }),
+          }
+          workoutsByStudent.set(
+            studentId,
+            plans.map((p) => (p.id === planId ? updated : p)),
+          )
+          return jsonResponse(route, 200, updated)
+        }
+        if (method === 'DELETE') {
+          if (currentAuthUser.role !== 'ADMIN') {
+            return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+          }
+          workoutsByStudent.set(
+            studentId,
+            plans.filter((p) => p.id !== planId),
+          )
+          return route.fulfill({ status: 204, body: '' })
+        }
+      }
+
+      const workoutsCollectionMatch = /^\/admin\/students\/([^/]+)\/workouts$/.exec(path)
+      if (workoutsCollectionMatch) {
+        const studentId = workoutsCollectionMatch[1]
+        const student = students.get(studentId)
+        if (!student) {
+          return jsonResponse(route, 404, { status: 404, message: 'Aluno não encontrado.' })
+        }
+        if (method === 'GET') {
+          const plans = (workoutsByStudent.get(studentId) ?? []).map((plan) => ({
+            ...plan,
+            exercises: plan.exercises.map((ex) => {
+              const logs = exerciseLogsById.get(ex.id) ?? []
+              const latest = logs[0]?.loadKg ?? null
+              const prev = logs[1]?.loadKg ?? null
+              return {
+                ...ex,
+                latestLoadKg: latest,
+                latestPerformedDate: logs[0]?.performedDate ?? null,
+                previousLoadKg: prev,
+                loadDeltaKg: latest !== null && prev !== null ? latest - prev : null,
+                logsCount: logs.length,
+              }
+            }),
+          }))
+          return jsonResponse(route, 200, plans)
+        }
+        if (method === 'POST') {
+          const body = request.postDataJSON() as WorkoutPlanPayloadMock
+          const plans = workoutsByStudent.get(studentId) ?? []
+          const now = new Date().toISOString()
+          const created: WorkoutPlanMock = {
+            id: `70000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`,
+            studentId,
+            divisionLabel: body.divisionLabel.trim().toUpperCase(),
+            title: body.title.trim(),
+            goalNotes: body.goalNotes ?? null,
+            active: true,
+            displayOrder: plans.length,
+            createdByName: currentAuthUser.name,
+            createdAt: now,
+            updatedAt: now,
+            exercises: body.exercises.map((ex, idx) => ({
+              id: `71000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`,
+              exerciseOrder: idx,
+              name: ex.name.trim(),
+              muscleGroup: ex.muscleGroup ?? null,
+              setsCount: ex.setsCount,
+              repsTarget: ex.repsTarget.trim(),
+              targetLoadKg: ex.targetLoadKg ?? null,
+              restSeconds: ex.restSeconds ?? null,
+              notes: ex.notes ?? null,
+              latestLoadKg: null,
+              latestPerformedDate: null,
+              previousLoadKg: null,
+              loadDeltaKg: null,
+              logsCount: 0,
+            })),
+          }
+          workoutsByStudent.set(studentId, [...plans, created])
+          return jsonResponse(route, 201, created)
+        }
       }
 
       const trainingNoteItemMatch = /^\/admin\/students\/([^/]+)\/training-notes\/([^/]+)$/.exec(

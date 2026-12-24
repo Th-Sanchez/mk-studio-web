@@ -6,6 +6,7 @@ import * as billingService from '../services/billingService'
 import * as scheduleService from '../services/scheduleService'
 import * as studentService from '../services/studentService'
 import * as userService from '../services/userService'
+import * as workoutService from '../services/workoutService'
 import {
   createDefaultRegistrationPayload,
   type AnamnesisHistoryItem,
@@ -139,6 +140,7 @@ describe('StudentDetailPage', () => {
       },
     ])
     vi.spyOn(studentService, 'fetchStudentTrainingNotes').mockResolvedValue([])
+    vi.spyOn(workoutService, 'fetchStudentWorkouts').mockResolvedValue([])
     vi.spyOn(scheduleService, 'fetchStudentAttendance').mockResolvedValue({
       scheduledCount: 1,
       completedCount: 2,
@@ -921,5 +923,55 @@ describe('StudentDetailPage', () => {
       })
       expect(screen.getAllByText(/Plano Hipertrofia 3x/).length).toBeGreaterThanOrEqual(1)
     })
+  })
+
+  it('exibe a seção de ficha de treino estruturada na aba Treinos & Notas', async () => {
+    const detail = makeStudentDetail()
+    vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
+    vi.spyOn(studentService, 'fetchStudentAnamnesisHistory').mockResolvedValue([
+      makeHistoryItem(detail),
+    ])
+    vi.spyOn(workoutService, 'fetchStudentWorkouts').mockResolvedValue([
+      {
+        id: 'plan-a',
+        studentId: detail.id,
+        divisionLabel: 'A',
+        title: 'Inferiores',
+        goalNotes: null,
+        active: true,
+        displayOrder: 0,
+        createdByName: 'Personal MK',
+        createdAt: '2026-12-10T10:00:00Z',
+        updatedAt: '2026-12-10T10:00:00Z',
+        exercises: [
+          {
+            id: 'ex-1',
+            exerciseOrder: 0,
+            name: 'Leg press 45°',
+            muscleGroup: 'Quadríceps',
+            setsCount: 4,
+            repsTarget: '10-12',
+            targetLoadKg: 120,
+            restSeconds: 90,
+            notes: null,
+            latestLoadKg: 120,
+            latestPerformedDate: '2026-12-18',
+            previousLoadKg: null,
+            loadDeltaKg: null,
+            logsCount: 1,
+          },
+        ],
+      },
+    ])
+
+    const user = userEvent.setup()
+    renderDetail(detail.id)
+
+    await screen.findByText('Maria Silva')
+    await user.click(screen.getByRole('tab', { name: /treinos & notas/i }))
+
+    expect(await screen.findByText('Ficha de Treino Estruturada')).toBeInTheDocument()
+    expect(screen.getByText('Treino A — Inferiores')).toBeInTheDocument()
+    expect(screen.getByText('Leg press 45°')).toBeInTheDocument()
   })
 })

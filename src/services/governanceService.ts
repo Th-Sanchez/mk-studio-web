@@ -23,6 +23,10 @@ export type AuditAction =
   | 'PAYMENT_MARKED_PAID'
   | 'PAYMENT_CANCELED'
   | 'PAYMENT_DELETED'
+  | 'WORKOUT_PLAN_CREATED'
+  | 'WORKOUT_PLAN_UPDATED'
+  | 'WORKOUT_PLAN_DELETED'
+  | 'WORKOUT_LOAD_LOGGED'
 
 export const AUDIT_ACTIONS: AuditAction[] = [
   'STUDENT_VIEWED',
@@ -46,6 +50,10 @@ export const AUDIT_ACTIONS: AuditAction[] = [
   'PAYMENT_MARKED_PAID',
   'PAYMENT_CANCELED',
   'PAYMENT_DELETED',
+  'WORKOUT_PLAN_CREATED',
+  'WORKOUT_PLAN_UPDATED',
+  'WORKOUT_PLAN_DELETED',
+  'WORKOUT_LOAD_LOGGED',
 ]
 
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
@@ -70,6 +78,10 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   PAYMENT_MARKED_PAID: 'Cobrança paga',
   PAYMENT_CANCELED: 'Cobrança cancelada',
   PAYMENT_DELETED: 'Cobrança excluída',
+  WORKOUT_PLAN_CREATED: 'Ficha de treino criada',
+  WORKOUT_PLAN_UPDATED: 'Ficha de treino atualizada',
+  WORKOUT_PLAN_DELETED: 'Ficha de treino excluída',
+  WORKOUT_LOAD_LOGGED: 'Carga registrada',
 }
 
 export interface AuditLogItem {
