@@ -200,6 +200,16 @@ export interface StudentSummaryCounts {
   withHealthAlertsCount: number
 }
 
+export interface ReassessmentDueStudent {
+  studentId: string
+  fullName: string
+  phone: string
+  lastAssessmentAt: string
+  daysSinceLastAssessment: number
+  thresholdDays: number
+  overdue90Days: boolean
+}
+
 export interface StudentListItem {
   id: string
   fullName: string

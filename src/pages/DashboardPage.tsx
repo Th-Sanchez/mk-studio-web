@@ -31,12 +31,14 @@ import {
   type TrainingSessionStatus,
 } from '../services/scheduleService'
 import {
+  fetchReassessmentsDue,
   fetchStudents,
   fetchStudentsSummary,
   updateStudentStatus,
 } from '../services/studentService'
 import {
   PRIMARY_GOAL_LABELS,
+  type ReassessmentDueStudent,
   type StudentListItem,
   type StudentSummaryCounts,
 } from '../types/anamnesis'
@@ -126,6 +128,8 @@ export function DashboardPage() {
   const [activeStudents, setActiveStudents] = useState<StudentListItem[]>([])
   const [sessions, setSessions] = useState<TrainingSessionItem[]>([])
   const [billing, setBilling] = useState<MonthlyBillingSummary | null>(null)
+  const [reassessmentsDue, setReassessmentsDue] = useState<ReassessmentDueStudent[]>([])
+  const [reassessmentFilter, setReassessmentFilter] = useState<'60' | '90'>('60')
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)
@@ -138,7 +142,7 @@ export function DashboardPage() {
 
     async function loadDashboard() {
       try {
-        const [summaryRes, newRes, activeRes, sessionsRes, billingRes] = await Promise.all([
+        const [summaryRes, newRes, activeRes, sessionsRes, billingRes, dueRes] = await Promise.all([
           fetchStudentsSummary().catch((err: unknown) => {
             if (err instanceof ApiError && err.status === 401) throw err
             return null
@@ -161,6 +165,10 @@ export function DashboardPage() {
                 if (err instanceof ApiError && err.status === 401) throw err
                 return null
               }),
+          fetchReassessmentsDue().catch((err: unknown) => {
+            if (err instanceof ApiError && err.status === 401) throw err
+            return [] as ReassessmentDueStudent[]
+          }),
         ])
 
         if (cancelled) return
@@ -169,6 +177,7 @@ export function DashboardPage() {
         setActiveStudents(activeRes?.content ?? [])
         setSessions(sessionsRes)
         setBilling(billingRes)
+        setReassessmentsDue(dueRes)
         setErrorMessage(null)
       } catch (err) {
         if (cancelled) return
@@ -1048,6 +1057,103 @@ export function DashboardPage() {
                 )}
               </article>
             </section>
+
+            {/* Reavaliações físicas pendentes (60/90 dias) */}
+            {reassessmentsDue.length > 0 && (() => {
+              const filteredDue =
+                reassessmentFilter === '90'
+                  ? reassessmentsDue.filter((item) => item.overdue90Days)
+                  : reassessmentsDue
+              const overdue90Count = reassessmentsDue.filter((item) => item.overdue90Days).length
+              return (
+                <section
+                  aria-label="Reavaliações físicas pendentes"
+                  className="rounded-xl border border-mk-rule bg-white p-5 dark:border-mk-dark-rule dark:bg-mk-dark-surface"
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h2 className="font-display text-base font-medium text-mk-ink dark:text-mk-ivory">
+                        Reavaliações físicas pendentes
+                      </h2>
+                      <p className="mt-0.5 text-xs text-mk-muted dark:text-mk-dark-muted">
+                        Alunos ativos sem nova avaliação há 60 dias ou mais.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5" role="group" aria-label="Filtrar reavaliações pendentes">
+                      <button
+                        type="button"
+                        aria-pressed={reassessmentFilter === '60'}
+                        onClick={() => setReassessmentFilter('60')}
+                        className={`rounded-full border px-2.5 py-1 font-mono text-xs transition ${
+                          reassessmentFilter === '60'
+                            ? 'border-mk-ink bg-mk-ink text-white dark:border-mk-gold dark:bg-mk-gold/15 dark:text-mk-gold'
+                            : 'border-mk-rule bg-mk-surface/60 text-mk-muted hover:text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted'
+                        }`}
+                      >
+                        60+ dias ({reassessmentsDue.length})
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={reassessmentFilter === '90'}
+                        onClick={() => setReassessmentFilter('90')}
+                        className={`rounded-full border px-2.5 py-1 font-mono text-xs transition ${
+                          reassessmentFilter === '90'
+                            ? 'border-rose-700 bg-rose-700 text-white dark:border-rose-500 dark:bg-rose-950/60 dark:text-rose-200'
+                            : 'border-mk-rule bg-mk-surface/60 text-mk-muted hover:text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted'
+                        }`}
+                      >
+                        90+ dias ({overdue90Count})
+                      </button>
+                    </div>
+                  </div>
+
+                  {filteredDue.length === 0 ? (
+                    <p className="mt-4 text-xs text-mk-muted dark:text-mk-dark-muted">
+                      Nenhum aluno ativo com mais de 90 dias sem reavaliação.
+                    </p>
+                  ) : (
+                    <ul className="mt-4 divide-y divide-mk-rule dark:divide-mk-dark-rule">
+                      {filteredDue.slice(0, 6).map((item) => (
+                        <li
+                          key={item.studentId}
+                          className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-mk-ink dark:text-mk-ivory">
+                              {item.fullName}
+                            </p>
+                            <p className="text-xs text-mk-muted dark:text-mk-dark-muted">
+                              Última avaliação em {formatDateBR(item.lastAssessmentAt)}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span
+                              className={`inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-xs font-medium ${
+                                item.overdue90Days
+                                  ? 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200'
+                                  : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200'
+                              }`}
+                            >
+                              {item.daysSinceLastAssessment} dias
+                            </span>
+                            <Link
+                              to={
+                                isInstructor
+                                  ? `/alunos/${item.studentId}?tab=assessment`
+                                  : `/alunos/${item.studentId}?tab=assessment&newReassessment=1`
+                              }
+                              className="inline-flex h-8 items-center rounded-lg border border-mk-input bg-white px-2.5 text-xs font-medium text-mk-ink transition hover:bg-mk-surface dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-ivory"
+                            >
+                              {isInstructor ? 'Ver ficha' : 'Reavaliar'}
+                            </Link>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )
+            })()}
           </>
         )}
       </div>

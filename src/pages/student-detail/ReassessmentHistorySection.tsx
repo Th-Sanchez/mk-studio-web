@@ -21,6 +21,7 @@ interface ReassessmentHistorySectionProps {
   onCreateReassessment: (payload: CreateReassessmentPayload) => Promise<void>
   creating: boolean
   readOnly?: boolean
+  initialOpenForm?: boolean
 }
 
 function buildInitialForm(current: AnamnesisDetail): CreateReassessmentPayload {
@@ -60,8 +61,9 @@ export function ReassessmentHistorySection({
   onCreateReassessment,
   creating,
   readOnly = false,
+  initialOpenForm = false,
 }: ReassessmentHistorySectionProps) {
-  const [showForm, setShowForm] = useState(false)
+  const [showForm, setShowForm] = useState(() => Boolean(initialOpenForm))
   const [form, setForm] = useState<CreateReassessmentPayload>(() =>
     buildInitialForm(currentAnamnesis),
   )

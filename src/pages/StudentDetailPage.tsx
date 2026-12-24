@@ -207,7 +207,15 @@ export function StudentDetailPage() {
     open: !isInstructor && searchParams.get('newPayment') === '1',
     openPlan: false,
   }))
+  const [reassessmentFormState, setReassessmentFormState] = useState<{
+    key: number
+    open: boolean
+  }>(() => ({
+    key: 0,
+    open: !isInstructor && searchParams.get('newReassessment') === '1',
+  }))
   const [showActivationNextSteps, setShowActivationNextSteps] = useState(false)
+  const [renderedAtMs] = useState(() => Date.now())
 
   const [loadedId, setLoadedId] = useState<string | null>(null)
   const loading = Boolean(id) && loadedId !== id
@@ -1213,37 +1221,77 @@ export function StudentDetailPage() {
           aria-labelledby={`tab-${activeTab}`}
           className="space-y-4"
         >
-          {activeTab === 'assessment' && anamnesis && (
-            <>
-              <AssessmentTab
-                anamnesis={anamnesis}
-                assessmentForm={assessmentForm}
-                onChange={setAssessmentForm}
-                onSubmit={handleSaveAssessment}
-                saving={savingAssessment}
-                readOnly={isInstructor}
-              />
-              <PhysicalEvolutionSection history={anamnesisHistory} />
-              <ReassessmentHistorySection
-                currentAnamnesis={anamnesis}
-                history={anamnesisHistory}
-                onCreateReassessment={handleCreateReassessment}
-                creating={creatingReassessment}
-                readOnly={isInstructor}
-              />
-              <EvolutionPhotosSection
-                studentId={student.id}
-                photos={evolutionPhotos}
-                allowDelete={!isInstructor}
-                onPhotosChanged={async () => {
-                  const refreshed = await fetchStudentEvolutionPhotos(student.id)
-                  setEvolutionPhotos(refreshed)
-                }}
-                onFeedback={showToast}
-                onError={(message) => setError(message)}
-              />
-            </>
-          )}
+          {activeTab === 'assessment' && anamnesis && (() => {
+            const lastMs = Date.parse(anamnesis.createdAt)
+            const daysSinceLastAssessment = Number.isNaN(lastMs)
+              ? 0
+              : Math.max(0, Math.floor((renderedAtMs - lastMs) / 86_400_000))
+            const isOverdue = student.status === 'ACTIVE' && daysSinceLastAssessment >= 60
+            const isOverdue90 = daysSinceLastAssessment >= 90
+            return (
+              <>
+                {isOverdue && (
+                  <div
+                    role="status"
+                    className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
+                      isOverdue90
+                        ? 'border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200'
+                        : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>
+                        Reavaliação física vencida: última avaliação há{' '}
+                        <strong className="font-mono">{daysSinceLastAssessment} dias</strong> (
+                        {formatDateBR(anamnesis.createdAt)}).
+                      </span>
+                    </div>
+                    {!isInstructor && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReassessmentFormState((prev) => ({ key: prev.key + 1, open: true }))
+                        }
+                        className="inline-flex h-8 shrink-0 items-center rounded-lg border border-current/25 bg-white px-2.5 text-xs font-medium text-mk-ink hover:bg-mk-surface dark:bg-mk-dark-surface dark:text-mk-ivory"
+                      >
+                        Registrar reavaliação
+                      </button>
+                    )}
+                  </div>
+                )}
+                <AssessmentTab
+                  anamnesis={anamnesis}
+                  assessmentForm={assessmentForm}
+                  onChange={setAssessmentForm}
+                  onSubmit={handleSaveAssessment}
+                  saving={savingAssessment}
+                  readOnly={isInstructor}
+                />
+                <PhysicalEvolutionSection history={anamnesisHistory} />
+                <ReassessmentHistorySection
+                  key={`reassessment-${reassessmentFormState.key}`}
+                  currentAnamnesis={anamnesis}
+                  history={anamnesisHistory}
+                  onCreateReassessment={handleCreateReassessment}
+                  creating={creatingReassessment}
+                  readOnly={isInstructor}
+                  initialOpenForm={reassessmentFormState.open}
+                />
+                <EvolutionPhotosSection
+                  studentId={student.id}
+                  photos={evolutionPhotos}
+                  allowDelete={!isInstructor}
+                  onPhotosChanged={async () => {
+                    const refreshed = await fetchStudentEvolutionPhotos(student.id)
+                    setEvolutionPhotos(refreshed)
+                  }}
+                  onFeedback={showToast}
+                  onError={(message) => setError(message)}
+                />
+              </>
+            )
+          })()}
 
           {activeTab === 'training' && (
             <>

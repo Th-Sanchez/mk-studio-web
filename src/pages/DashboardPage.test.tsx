@@ -169,6 +169,7 @@ describe('DashboardPage', () => {
       inactiveCount: 0,
       withHealthAlertsCount: 1,
     })
+    vi.spyOn(studentService, 'fetchReassessmentsDue').mockResolvedValue([])
 
     vi.spyOn(studentService, 'fetchStudents').mockImplementation(async (params) => {
       if (params?.status === 'NEW') {
@@ -290,5 +291,45 @@ describe('DashboardPage', () => {
     await user.type(searchInput, 'Maria{Enter}')
 
     expect(await screen.findByText('Alunos query: ?search=Maria')).toBeInTheDocument()
+  })
+
+  it('exibe card de reavaliações físicas pendentes com filtro 60+/90+ dias e link direto', async () => {
+    vi.spyOn(scheduleService, 'listTrainingSessions').mockResolvedValue([])
+    vi.spyOn(billingService, 'fetchMonthlyBilling').mockResolvedValue(makeBilling([]))
+    vi.spyOn(studentService, 'fetchReassessmentsDue').mockResolvedValue([
+      {
+        studentId: 'student-90',
+        fullName: 'Carlos Vencido 90',
+        phone: '11911112222',
+        lastAssessmentAt: '2026-09-10T10:00:00Z',
+        daysSinceLastAssessment: 104,
+        thresholdDays: 60,
+        overdue90Days: true,
+      },
+      {
+        studentId: 'student-70',
+        fullName: 'Ana Vencida 70',
+        phone: '11933334444',
+        lastAssessmentAt: '2026-10-14T10:00:00Z',
+        daysSinceLastAssessment: 70,
+        thresholdDays: 60,
+        overdue90Days: false,
+      },
+    ])
+
+    const user = userEvent.setup()
+    renderDashboard()
+
+    expect(await screen.findByText('Reavaliações físicas pendentes')).toBeInTheDocument()
+    expect(screen.getByText('Carlos Vencido 90')).toBeInTheDocument()
+    expect(screen.getByText('Ana Vencida 70')).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: 'Reavaliar' })[0]).toHaveAttribute(
+      'href',
+      '/alunos/student-90?tab=assessment&newReassessment=1',
+    )
+
+    await user.click(screen.getByRole('button', { name: /90\+ dias \(1\)/i }))
+    expect(screen.getByText('Carlos Vencido 90')).toBeInTheDocument()
+    expect(screen.queryByText('Ana Vencida 70')).not.toBeInTheDocument()
   })
 })

@@ -1440,6 +1440,33 @@ export async function installMockApi(
         })
       }
 
+      // --- Reavaliações físicas vencidas (/admin/students/reassessments-due) ---
+      if (path === '/admin/students/reassessments-due' && method === 'GET') {
+        const threshold = Math.min(
+          365,
+          Math.max(1, Number(url.searchParams.get('days') ?? '60') || 60),
+        )
+        const nowMs = Date.now()
+        const due = Array.from(students.values())
+          .filter((s) => s.status === 'ACTIVE')
+          .map((s) => {
+            const lastAt = s.latestAnamnesis?.createdAt ?? s.createdAt
+            const daysSince = Math.max(0, Math.floor((nowMs - Date.parse(lastAt)) / 86_400_000))
+            return {
+              studentId: s.id,
+              fullName: s.fullName,
+              phone: s.phone,
+              lastAssessmentAt: lastAt,
+              daysSinceLastAssessment: daysSince,
+              thresholdDays: threshold,
+              overdue90Days: daysSince >= 90,
+            }
+          })
+          .filter((item) => item.daysSinceLastAssessment >= threshold)
+          .sort((a, b) => b.daysSinceLastAssessment - a.daysSinceLastAssessment)
+        return jsonResponse(route, 200, due)
+      }
+
       // --- Fotos de evolução privadas (/admin/students/:id/evolution-photos/**) ---
       const photoDeleteMatch =
         /^\/admin\/students\/([^/]+)\/evolution-photos\/([^/]+)$/.exec(path)

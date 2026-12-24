@@ -976,4 +976,29 @@ describe('StudentDetailPage', () => {
     expect(screen.getByText('Treino A — Inferiores')).toBeInTheDocument()
     expect(screen.getByText('Leg press 45°')).toBeInTheDocument()
   })
+
+  it('exibe alerta de reavaliação vencida para aluno ATIVO e abre formulário de reavaliação', async () => {
+    const oldDate = new Date(Date.now() - 80 * 86_400_000).toISOString()
+    const base = makeStudentDetail()
+    const detail: StudentDetail = {
+      ...base,
+      status: 'ACTIVE',
+      latestAnamnesis: {
+        ...base.latestAnamnesis!,
+        createdAt: oldDate,
+        updatedAt: oldDate,
+      },
+    }
+    vi.spyOn(studentService, 'fetchStudentDetail').mockResolvedValue(detail)
+    vi.spyOn(studentService, 'fetchStudentAnamnesisHistory').mockResolvedValue([
+      makeHistoryItem(detail),
+    ])
+
+    const user = userEvent.setup()
+    renderDetail(detail.id)
+
+    expect(await screen.findByText(/reavaliação física vencida/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /registrar reavaliação/i }))
+    expect(screen.getByLabelText(/novo peso \(kg\)/i)).toBeInTheDocument()
+  })
 })

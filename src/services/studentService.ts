@@ -5,6 +5,7 @@ import type {
   PagedResponse,
   PublicRegistrationPayload,
   PublicRegistrationResponse,
+  ReassessmentDueStudent,
   StudentDetail,
   StudentListItem,
   StudentStatus,
@@ -32,6 +33,11 @@ export function submitPublicRegistration(
 
 export function fetchStudentsSummary(): Promise<StudentSummaryCounts> {
   return apiRequest<StudentSummaryCounts>('/admin/students/summary', {}, true)
+}
+
+export function fetchReassessmentsDue(days?: number): Promise<ReassessmentDueStudent[]> {
+  const query = days ? `?days=${encodeURIComponent(String(days))}` : ''
+  return apiRequest<ReassessmentDueStudent[]>(`/admin/students/reassessments-due${query}`, {}, true)
 }
 
 export interface ListStudentsParams {
