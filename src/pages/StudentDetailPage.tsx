@@ -43,6 +43,13 @@ import {
   type PaymentMethod,
 } from '../services/billingService'
 import {
+  adjustStudentCredits,
+  cancelStudentPackage,
+  createStudentPackage,
+  fetchStudentCredits,
+  type StudentCreditsSummary,
+} from '../services/creditsService'
+import {
   fetchStudentEvolutionPhotos,
   type EvolutionPhotoItem,
 } from '../services/evolutionPhotoService'
@@ -119,6 +126,7 @@ import {
   type InlineCreateSessionPayload,
 } from './student-detail/StudentAttendanceSection'
 import { StudentBillingSection } from './student-detail/StudentBillingSection'
+import { StudentCreditsSection } from './student-detail/StudentCreditsSection'
 import { TrainingNotesTab } from './student-detail/TrainingNotesTab'
 import { WorkoutPlansSection } from './student-detail/WorkoutPlansSection'
 
@@ -179,6 +187,7 @@ export function StudentDetailPage() {
   const [workoutPlans, setWorkoutPlans] = useState<WorkoutPlanItem[]>([])
   const [evolutionPhotos, setEvolutionPhotos] = useState<EvolutionPhotoItem[]>([])
   const [attendanceSummary, setAttendanceSummary] = useState<StudentAttendanceSummary | null>(null)
+  const [creditsSummary, setCreditsSummary] = useState<StudentCreditsSummary | null>(null)
   const [instructors, setInstructors] = useState<TeamUser[]>([])
   const [updatingAttendanceId, setUpdatingAttendanceId] = useState<string | null>(null)
   const [payments, setPayments] = useState<PaymentItem[]>([])
@@ -299,6 +308,10 @@ export function StudentDetailPage() {
         if (err instanceof ApiError && err.status === 401) throw err
         return null
       }),
+      fetchStudentCredits(id).catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 401) throw err
+        return null
+      }),
       isInstructor
         ? Promise.resolve([])
         : fetchStudentPayments(id).catch((err: unknown) => {
@@ -312,7 +325,7 @@ export function StudentDetailPage() {
             return [] as TeamUser[]
           }),
     ])
-      .then(([detail, history, notes, workouts, photos, attendance, studentPayments, teamUsers]) => {
+      .then(([detail, history, notes, workouts, photos, attendance, credits, studentPayments, teamUsers]) => {
         if (cancelled) return
         setStudent(detail)
         setAnamnesisHistory(history)
@@ -320,6 +333,7 @@ export function StudentDetailPage() {
         setWorkoutPlans(workouts)
         setEvolutionPhotos(photos)
         setAttendanceSummary(attendance)
+        setCreditsSummary(credits)
         setPayments(studentPayments)
         setInstructors(teamUsers)
         syncForms(detail)
@@ -1029,6 +1043,12 @@ export function StudentDetailPage() {
                 )}
               </div>
 
+              {creditsSummary && (creditsSummary.totalAvailableCredits > 0 || creditsSummary.packages.length > 0) && (
+                <p className="mt-1.5 text-[11px] font-medium text-mk-gold-text dark:text-mk-gold">
+                  {creditsSummary.totalAvailableCredits} crédito(s) disponíveis ({creditsSummary.packageCreditsRemaining} pacote · {creditsSummary.makeupCreditsRemaining} reposição)
+                </p>
+              )}
+
               <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-mk-surface dark:bg-mk-dark-rule">
                 <div
                   className="h-full rounded-full bg-mk-emerald transition-all"
@@ -1348,10 +1368,32 @@ export function StudentDetailPage() {
                 onFeedback={showToast}
                 onError={(message) => setError(message)}
               />
+              <StudentCreditsSection
+                summary={creditsSummary}
+                readOnly={isInstructor}
+                onCreatePackage={async (payload) => {
+                  await createStudentPackage(student.id, payload)
+                  const refreshed = await fetchStudentCredits(student.id)
+                  setCreditsSummary(refreshed)
+                  showToast('Pacote de aulas criado')
+                }}
+                onCancelPackage={async (pkg) => {
+                  await cancelStudentPackage(student.id, pkg.id)
+                  const refreshed = await fetchStudentCredits(student.id)
+                  setCreditsSummary(refreshed)
+                  showToast('Pacote cancelado')
+                }}
+                onAdjustCredits={async (payload) => {
+                  const refreshed = await adjustStudentCredits(student.id, payload)
+                  setCreditsSummary(refreshed)
+                  showToast('Saldo de reposição atualizado')
+                }}
+              />
               <StudentAttendanceSection
                 key={`attendance-${sessionFormState.key}`}
                 studentId={student.id}
                 summary={attendanceSummary}
+                creditsSummary={creditsSummary}
                 updatingSessionId={updatingAttendanceId}
                 instructors={instructors}
                 availabilityHint={availabilityHint}
@@ -1368,8 +1410,12 @@ export function StudentDetailPage() {
                   setUpdatingAttendanceId(session.id)
                   try {
                     await updateSessionAttendance(session.id, { status: nextStatus })
-                    const refreshed = await fetchStudentAttendance(student.id)
-                    setAttendanceSummary(refreshed)
+                    const [refreshedAttendance, refreshedCredits] = await Promise.all([
+                      fetchStudentAttendance(student.id),
+                      fetchStudentCredits(student.id).catch(() => creditsSummary),
+                    ])
+                    setAttendanceSummary(refreshedAttendance)
+                    setCreditsSummary(refreshedCredits)
                     showToast('Presença atualizada')
                   } catch (err) {
                     setError(

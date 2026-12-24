@@ -12,6 +12,7 @@ import {
   Pencil,
   Plus,
   Repeat,
+  TicketCheck,
   Trash2,
   UserCheck,
   UserX,
@@ -24,6 +25,10 @@ import {
   getStoredAdminUser,
   isInstructorUser,
 } from '../services/authService'
+import {
+  fetchStudentCredits,
+  type StudentCreditsSummary,
+} from '../services/creditsService'
 import {
   TRAINING_SESSION_STATUS_LABELS,
   cancelFutureTrainingSessions,
@@ -164,6 +169,7 @@ export function SchedulePage() {
   )
   const [editingSession, setEditingSession] = useState<TrainingSessionItem | null>(null)
   const [selectedStudentId, setSelectedStudentId] = useState(() => studentFilterId)
+  const [selectedStudentCredits, setSelectedStudentCredits] = useState<StudentCreditsSummary | null>(null)
   const [selectedInstructorId, setSelectedInstructorId] = useState('')
   const [sessionDate, setSessionDate] = useState(() => toIsoDate(new Date()))
   const [startTime, setStartTime] = useState('08:00')
@@ -231,6 +237,24 @@ export function SchedulePage() {
       active = false
     }
   }, [isInstructor])
+
+  useEffect(() => {
+    if (!showForm || !selectedStudentId) {
+      return
+    }
+    let active = true
+    Promise.resolve()
+      .then(() => fetchStudentCredits(selectedStudentId))
+      .then((res) => {
+        if (active) setSelectedStudentCredits(res)
+      })
+      .catch(() => {
+        if (active) setSelectedStudentCredits(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [showForm, selectedStudentId])
 
   const studentsById = useMemo(
     () => new Map(students.map((student) => [student.id, student])),
@@ -723,6 +747,34 @@ export function SchedulePage() {
                       </option>
                     )}
                 </select>
+
+                {selectedStudentId &&
+                  selectedStudentCredits &&
+                  selectedStudentCredits.studentId === selectedStudentId && (
+                    <div
+                      className={`mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+                        (selectedStudentCredits.packages.length > 0 &&
+                          selectedStudentCredits.totalAvailableCredits === 0) ||
+                        (!editingSession &&
+                          isRecurring &&
+                          selectedStudentCredits.packages.length > 0 &&
+                          recurrenceDays.length * recurrenceWeeks >
+                            selectedStudentCredits.totalAvailableCredits)
+                          ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200'
+                          : 'border-mk-rule bg-mk-surface/50 text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-elevated/60 dark:text-mk-ivory'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <TicketCheck className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                        Saldo de créditos: {selectedStudentCredits.totalAvailableCredits}
+                      </span>
+                      <span className="text-[11px] text-mk-muted dark:text-mk-dark-muted">
+                        {selectedStudentCredits.packageCreditsRemaining} pacote ·{' '}
+                        {selectedStudentCredits.makeupCreditsRemaining} reposição · janela{' '}
+                        {selectedStudentCredits.cancellationNoticeHours}h
+                      </span>
+                    </div>
+                  )}
               </div>
 
               <div>

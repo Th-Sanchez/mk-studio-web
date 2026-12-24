@@ -38,6 +38,12 @@ export type AuditAction =
   | 'STUDENT_SESSION_CHANGE_REQUESTED'
   | 'PAYMENT_PIX_ISSUED'
   | 'COMMUNICATIONS_OPT_IN_UPDATED'
+  | 'SESSION_PACKAGE_CREATED'
+  | 'SESSION_PACKAGE_CANCELED'
+  | 'SESSION_CREDIT_CONSUMED'
+  | 'SESSION_CREDIT_REFUNDED'
+  | 'SESSION_MAKEUP_GRANTED'
+  | 'SESSION_CREDIT_ADJUSTED'
 
 export const AUDIT_ACTIONS: AuditAction[] = [
   'STUDENT_VIEWED',
@@ -76,6 +82,12 @@ export const AUDIT_ACTIONS: AuditAction[] = [
   'STUDENT_SESSION_CHANGE_REQUESTED',
   'PAYMENT_PIX_ISSUED',
   'COMMUNICATIONS_OPT_IN_UPDATED',
+  'SESSION_PACKAGE_CREATED',
+  'SESSION_PACKAGE_CANCELED',
+  'SESSION_CREDIT_CONSUMED',
+  'SESSION_CREDIT_REFUNDED',
+  'SESSION_MAKEUP_GRANTED',
+  'SESSION_CREDIT_ADJUSTED',
 ]
 
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
@@ -115,6 +127,12 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   STUDENT_SESSION_CHANGE_REQUESTED: 'Solicitação de falta/remarcação',
   PAYMENT_PIX_ISSUED: 'QR Code Pix gerado',
   COMMUNICATIONS_OPT_IN_UPDATED: 'Preferência de lembretes (LGPD)',
+  SESSION_PACKAGE_CREATED: 'Pacote de aulas criado',
+  SESSION_PACKAGE_CANCELED: 'Pacote de aulas cancelado',
+  SESSION_CREDIT_CONSUMED: 'Crédito de aula consumido',
+  SESSION_CREDIT_REFUNDED: 'Crédito de aula estornado',
+  SESSION_MAKEUP_GRANTED: 'Crédito de reposição concedido',
+  SESSION_CREDIT_ADJUSTED: 'Ajuste manual de créditos',
 }
 
 export interface AuditLogItem {

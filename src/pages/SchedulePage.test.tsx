@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as creditsService from '../services/creditsService'
 import * as scheduleService from '../services/scheduleService'
 import type { TrainingSessionItem } from '../services/scheduleService'
 import * as studentService from '../services/studentService'
@@ -72,6 +73,31 @@ describe('SchedulePage', () => {
       size: 100,
       totalElements: 1,
       totalPages: 1,
+    })
+    vi.spyOn(creditsService, 'fetchStudentCredits').mockResolvedValue({
+      studentId: 'student-1',
+      packageCreditsRemaining: 6,
+      makeupCreditsRemaining: 1,
+      totalAvailableCredits: 7,
+      activePackagesCount: 1,
+      cancellationNoticeHours: 12,
+      packages: [
+        {
+          id: 'pkg-1',
+          studentId: 'student-1',
+          name: 'Pacote 10 aulas',
+          totalCredits: 10,
+          remainingCredits: 6,
+          usedCredits: 4,
+          priceCents: 120000,
+          expiresAt: null,
+          status: 'ACTIVE',
+          notes: null,
+          createdByName: 'Personal MK',
+          createdAt: '2026-12-01T10:00:00Z',
+        },
+      ],
+      transactions: [],
     })
     vi.spyOn(userService, 'listTeamUsers').mockResolvedValue([
       {
@@ -455,5 +481,24 @@ describe('SchedulePage', () => {
         screen.getByText(/nenhuma sessão encontrada para este período/i),
       ).toBeInTheDocument()
     })
+  })
+
+  it('exibe saldo de créditos de aula ao selecionar aluno no formulário de agendamento', async () => {
+    vi.spyOn(scheduleService, 'listTrainingSessions').mockResolvedValue([])
+    const user = userEvent.setup()
+
+    render(
+      <MemoryRouter initialEntries={['/agenda']}>
+        <Routes>
+          <Route path="/agenda" element={<SchedulePage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await user.click(await screen.findByRole('button', { name: /nova sessão/i }))
+    await user.selectOptions(screen.getByLabelText(/^aluno$/i), 'student-1')
+
+    expect(await screen.findByText('Saldo de créditos: 7')).toBeInTheDocument()
+    expect(screen.getByText(/6 pacote · 1 reposição · janela 12h/i)).toBeInTheDocument()
   })
 })

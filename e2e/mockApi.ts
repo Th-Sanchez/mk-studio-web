@@ -555,6 +555,68 @@ export async function installMockApi(
   const validStudentMagicTokens = new Set<string>(['e2e-student-magic-token'])
   const csrfToken = 'e2e-csrf-token'
   const validResetTokens = new Set<string>(['e2e-reset-token'])
+  const packagesByStudent = new Map<
+    string,
+    Array<{
+      id: string
+      studentId: string
+      name: string
+      totalCredits: number
+      remainingCredits: number
+      usedCredits: number
+      priceCents: number | null
+      expiresAt: string | null
+      status: 'ACTIVE' | 'EXHAUSTED' | 'EXPIRED' | 'CANCELED'
+      notes: string | null
+      createdByName: string | null
+      createdAt: string
+    }>
+  >()
+  const creditTxsByStudent = new Map<
+    string,
+    Array<{
+      id: string
+      studentId: string
+      packageId: string | null
+      packageName: string | null
+      sessionId: string | null
+      bucket: 'PACKAGE' | 'MAKEUP'
+      transactionType:
+        | 'PACKAGE_PURCHASE'
+        | 'PACKAGE_CANCELED'
+        | 'SESSION_CONSUMED'
+        | 'SESSION_REFUND'
+        | 'MAKEUP_GRANTED'
+        | 'MAKEUP_REVERSED'
+        | 'MANUAL_CREDIT'
+        | 'MANUAL_DEBIT'
+      delta: number
+      balanceAfter: number
+      reason: string | null
+      createdByName: string | null
+      createdAt: string
+    }>
+  >()
+  const buildCreditsSummary = (studentId: string) => {
+    const pkgs = packagesByStudent.get(studentId) ?? []
+    const txs = creditTxsByStudent.get(studentId) ?? []
+    const activePkgs = pkgs.filter((p) => p.status === 'ACTIVE' && p.remainingCredits > 0)
+    const packageCreditsRemaining = activePkgs.reduce((acc, p) => acc + p.remainingCredits, 0)
+    const makeupCreditsRemaining = Math.max(
+      0,
+      txs.filter((t) => t.bucket === 'MAKEUP').reduce((acc, t) => acc + t.delta, 0),
+    )
+    return {
+      studentId,
+      packageCreditsRemaining,
+      makeupCreditsRemaining,
+      totalAvailableCredits: packageCreditsRemaining + makeupCreditsRemaining,
+      activePackagesCount: activePkgs.length,
+      cancellationNoticeHours: 12,
+      packages: pkgs,
+      transactions: txs,
+    }
+  }
 
   await page.route('https://viacep.com.br/ws/*/json/', (route) =>
     jsonResponse(route, 200, {
@@ -1155,6 +1217,34 @@ export async function installMockApi(
           updatedAt: now,
         }
         sessions.set(updated.id, updated)
+        if (target.status !== 'COMPLETED' && body.status === 'COMPLETED') {
+          const pkgs = packagesByStudent.get(target.studentId) ?? []
+          const activePkg = pkgs.find((p) => p.status === 'ACTIVE' && p.remainingCredits > 0)
+          if (activePkg) {
+            activePkg.remainingCredits -= 1
+            activePkg.usedCredits += 1
+            if (activePkg.remainingCredits === 0) activePkg.status = 'EXHAUSTED'
+            const txs = creditTxsByStudent.get(target.studentId) ?? []
+            const summary = buildCreditsSummary(target.studentId)
+            creditTxsByStudent.set(target.studentId, [
+              {
+                id: `95000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`,
+                studentId: target.studentId,
+                packageId: activePkg.id,
+                packageName: activePkg.name,
+                sessionId: target.id,
+                bucket: 'PACKAGE',
+                transactionType: 'SESSION_CONSUMED',
+                delta: -1,
+                balanceAfter: summary.totalAvailableCredits,
+                reason: `Baixa de aula do pacote ${activePkg.name}`,
+                createdByName: currentAuthUser.name,
+                createdAt: now,
+              },
+              ...txs,
+            ])
+          }
+        }
         return jsonResponse(route, 200, updated)
       }
 
@@ -1973,6 +2063,139 @@ export async function installMockApi(
           ])
           return jsonResponse(route, 201, updated)
         }
+      }
+
+      // --- Pacotes e créditos de aula (/admin/students/:id/credits, /packages) ---
+      const creditsMatch = /^\/admin\/students\/([^/]+)\/credits$/.exec(path)
+      if (method === 'GET' && creditsMatch) {
+        const studentId = creditsMatch[1]
+        if (!students.get(studentId)) {
+          return jsonResponse(route, 404, { status: 404, message: 'Aluno não encontrado.' })
+        }
+        return jsonResponse(route, 200, buildCreditsSummary(studentId))
+      }
+
+      const creditsAdjustMatch = /^\/admin\/students\/([^/]+)\/credits\/adjust$/.exec(path)
+      if (method === 'POST' && creditsAdjustMatch) {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        const studentId = creditsAdjustMatch[1]
+        if (!students.get(studentId)) {
+          return jsonResponse(route, 404, { status: 404, message: 'Aluno não encontrado.' })
+        }
+        const body = request.postDataJSON() as { delta: number; reason: string }
+        const txs = creditTxsByStudent.get(studentId) ?? []
+        const currentSummary = buildCreditsSummary(studentId)
+        const nextBalance = Math.max(0, currentSummary.totalAvailableCredits + body.delta)
+        creditTxsByStudent.set(studentId, [
+          {
+            id: `95000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`,
+            studentId,
+            packageId: null,
+            packageName: null,
+            sessionId: null,
+            bucket: 'MAKEUP',
+            transactionType: body.delta > 0 ? 'MANUAL_CREDIT' : 'MANUAL_DEBIT',
+            delta: body.delta,
+            balanceAfter: nextBalance,
+            reason: body.reason,
+            createdByName: currentAuthUser.name,
+            createdAt: new Date().toISOString(),
+          },
+          ...txs,
+        ])
+        return jsonResponse(route, 200, buildCreditsSummary(studentId))
+      }
+
+      const packageCancelMatch = /^\/admin\/students\/([^/]+)\/packages\/([^/]+)\/cancel$/.exec(path)
+      if (method === 'PATCH' && packageCancelMatch) {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        const [, studentId, pkgId] = packageCancelMatch
+        const pkgs = packagesByStudent.get(studentId) ?? []
+        const target = pkgs.find((p) => p.id === pkgId)
+        if (!target) {
+          return jsonResponse(route, 404, { status: 404, message: 'Pacote não encontrado.' })
+        }
+        const remaining = target.remainingCredits
+        target.status = 'CANCELED'
+        target.remainingCredits = 0
+        if (remaining > 0) {
+          const txs = creditTxsByStudent.get(studentId) ?? []
+          creditTxsByStudent.set(studentId, [
+            {
+              id: `95000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`,
+              studentId,
+              packageId: target.id,
+              packageName: target.name,
+              sessionId: null,
+              bucket: 'PACKAGE',
+              transactionType: 'PACKAGE_CANCELED',
+              delta: -remaining,
+              balanceAfter: buildCreditsSummary(studentId).totalAvailableCredits,
+              reason: `Cancelamento do pacote: ${target.name}`,
+              createdByName: currentAuthUser.name,
+              createdAt: new Date().toISOString(),
+            },
+            ...txs,
+          ])
+        }
+        return jsonResponse(route, 200, target)
+      }
+
+      const packagesMatch = /^\/admin\/students\/([^/]+)\/packages$/.exec(path)
+      if (method === 'POST' && packagesMatch) {
+        if (currentAuthUser.role !== 'ADMIN') {
+          return jsonResponse(route, 403, { status: 403, message: 'Acesso restrito a administradores.' })
+        }
+        const studentId = packagesMatch[1]
+        if (!students.get(studentId)) {
+          return jsonResponse(route, 404, { status: 404, message: 'Aluno não encontrado.' })
+        }
+        const body = request.postDataJSON() as {
+          name: string
+          totalCredits: number
+          priceCents?: number | null
+          expiresAt?: string | null
+          notes?: string | null
+        }
+        const now = new Date().toISOString()
+        const created = {
+          id: `94000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`,
+          studentId,
+          name: body.name,
+          totalCredits: body.totalCredits,
+          remainingCredits: body.totalCredits,
+          usedCredits: 0,
+          priceCents: body.priceCents ?? null,
+          expiresAt: body.expiresAt ?? null,
+          status: 'ACTIVE' as const,
+          notes: body.notes ?? null,
+          createdByName: currentAuthUser.name,
+          createdAt: now,
+        }
+        packagesByStudent.set(studentId, [created, ...(packagesByStudent.get(studentId) ?? [])])
+        const txs = creditTxsByStudent.get(studentId) ?? []
+        creditTxsByStudent.set(studentId, [
+          {
+            id: `95000000-0000-0000-0000-${String(nextSeq++).padStart(12, '0')}`,
+            studentId,
+            packageId: created.id,
+            packageName: created.name,
+            sessionId: null,
+            bucket: 'PACKAGE',
+            transactionType: 'PACKAGE_PURCHASE',
+            delta: created.totalCredits,
+            balanceAfter: buildCreditsSummary(studentId).totalAvailableCredits,
+            reason: `Pacote contratado: ${created.name}`,
+            createdByName: currentAuthUser.name,
+            createdAt: now,
+          },
+          ...txs,
+        ])
+        return jsonResponse(route, 201, created)
       }
 
       const billingPlanMatch = /^\/admin\/students\/([^/]+)\/billing-plan$/.exec(path)

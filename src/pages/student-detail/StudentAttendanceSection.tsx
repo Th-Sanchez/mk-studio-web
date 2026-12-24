@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Calendar, Check, Clock, NotebookPen, Plus, Repeat, UserCheck, UserX, X } from 'lucide-react'
+import { Ban, Calendar, Check, Clock, NotebookPen, Plus, Repeat, TicketCheck, UserCheck, UserX, X } from 'lucide-react'
+import type { StudentCreditsSummary } from '../../services/creditsService'
 import {
   TRAINING_SESSION_STATUS_LABELS,
   type CreateRecurringSessionsPayload,
@@ -30,6 +31,7 @@ export interface InlineCreateSessionPayload {
 interface StudentAttendanceSectionProps {
   studentId: string
   summary: StudentAttendanceSummary | null
+  creditsSummary?: StudentCreditsSummary | null
   updatingSessionId: string | null
   instructors?: TeamUser[]
   availabilityHint?: string | null
@@ -65,6 +67,7 @@ const SESSION_DOT_CLASS: Record<TrainingSessionStatus, string> = {
 export function StudentAttendanceSection({
   studentId,
   summary,
+  creditsSummary = null,
   updatingSessionId,
   instructors = [],
   availabilityHint,
@@ -212,6 +215,25 @@ export function StudentAttendanceSection({
                 {availabilityHint}
               </span>
             </p>
+          )}
+
+          {creditsSummary && (creditsSummary.totalAvailableCredits > 0 || creditsSummary.packages.length > 0) && (
+            <div
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+                creditsSummary.packages.length > 0 && creditsSummary.totalAvailableCredits === 0
+                  ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200'
+                  : 'border-mk-rule bg-white text-mk-ink dark:border-mk-dark-rule dark:bg-mk-dark-surface dark:text-mk-ivory'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <TicketCheck className="h-3.5 w-3.5 text-mk-gold" aria-hidden="true" />
+                Saldo: {creditsSummary.totalAvailableCredits} crédito(s)
+              </span>
+              <span className="text-[11px] text-mk-muted dark:text-mk-dark-muted">
+                {creditsSummary.packageCreditsRemaining} de pacote ·{' '}
+                {creditsSummary.makeupCreditsRemaining} de reposição
+              </span>
+            </div>
           )}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
@@ -512,6 +534,18 @@ export function StudentAttendanceSection({
                     <UserX className="h-3 w-3" aria-hidden="true" />
                     Falta
                   </button>
+                  {!readOnly && session.status === 'SCHEDULED' && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void onUpdateAttendance(session, 'CANCELED')}
+                      aria-label={`Cancelar sessão em ${formatDateBR(session.sessionDate)}`}
+                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-mk-rule bg-white px-2 text-[11px] font-medium text-mk-muted transition hover:text-mk-ink disabled:opacity-40 dark:border-mk-dark-rule dark:bg-mk-dark-elevated dark:text-mk-dark-muted"
+                    >
+                      <Ban className="h-3 w-3" aria-hidden="true" />
+                      Cancelar
+                    </button>
+                  )}
                   {onOpenNoteForDate && (
                     <button
                       type="button"

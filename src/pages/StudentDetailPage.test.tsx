@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as billingService from '../services/billingService'
+import * as creditsService from '../services/creditsService'
 import * as evolutionPhotoService from '../services/evolutionPhotoService'
 import * as scheduleService from '../services/scheduleService'
 import * as studentService from '../services/studentService'
@@ -150,6 +151,16 @@ describe('StudentDetailPage', () => {
       canceledCount: 0,
       attendanceRatePercent: 100,
       sessions: [],
+    })
+    vi.spyOn(creditsService, 'fetchStudentCredits').mockResolvedValue({
+      studentId: 'abc12345-0000-0000-0000-000000000001',
+      packageCreditsRemaining: 0,
+      makeupCreditsRemaining: 0,
+      totalAvailableCredits: 0,
+      activePackagesCount: 0,
+      cancellationNoticeHours: 12,
+      packages: [],
+      transactions: [],
     })
     vi.spyOn(billingService, 'fetchStudentPayments').mockResolvedValue([
       {
