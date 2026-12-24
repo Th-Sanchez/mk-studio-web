@@ -1,87 +1,116 @@
+import { Suspense, lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { ProtectedRoute } from './components/ProtectedRoute'
+import { RouteLoadingFallback } from './components/RouteLoadingFallback'
 import { SessionWatcher } from './components/SessionWatcher'
-import { BillingPage } from './pages/BillingPage'
-import { DashboardPage } from './pages/DashboardPage'
-import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
-import { GovernancePage } from './pages/GovernancePage'
-import { HomePage } from './pages/HomePage'
-import { LoginPage } from './pages/LoginPage'
-import { RegistrationWizardPage } from './pages/RegistrationWizardPage'
-import { ResetPasswordPage } from './pages/ResetPasswordPage'
-import { SchedulePage } from './pages/SchedulePage'
-import { StudentDetailPage } from './pages/StudentDetailPage'
-import { StudentsListPage } from './pages/StudentsListPage'
-import { TeamManagementPage } from './pages/TeamManagementPage'
+
+const BillingPage = lazy(() =>
+  import('./pages/BillingPage').then((m) => ({ default: m.BillingPage })),
+)
+const DashboardPage = lazy(() =>
+  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+)
+const ForgotPasswordPage = lazy(() =>
+  import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })),
+)
+const GovernancePage = lazy(() =>
+  import('./pages/GovernancePage').then((m) => ({ default: m.GovernancePage })),
+)
+const HomePage = lazy(() =>
+  import('./pages/HomePage').then((m) => ({ default: m.HomePage })),
+)
+const LoginPage = lazy(() =>
+  import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })),
+)
+const RegistrationWizardPage = lazy(() =>
+  import('./pages/RegistrationWizardPage').then((m) => ({ default: m.RegistrationWizardPage })),
+)
+const ResetPasswordPage = lazy(() =>
+  import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })),
+)
+const SchedulePage = lazy(() =>
+  import('./pages/SchedulePage').then((m) => ({ default: m.SchedulePage })),
+)
+const StudentDetailPage = lazy(() =>
+  import('./pages/StudentDetailPage').then((m) => ({ default: m.StudentDetailPage })),
+)
+const StudentsListPage = lazy(() =>
+  import('./pages/StudentsListPage').then((m) => ({ default: m.StudentsListPage })),
+)
+const TeamManagementPage = lazy(() =>
+  import('./pages/TeamManagementPage').then((m) => ({ default: m.TeamManagementPage })),
+)
 
 export default function App() {
   return (
     <>
       <SessionWatcher />
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/cadastro" element={<RegistrationWizardPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/esqueci-senha" element={<ForgotPasswordPage />} />
-        <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
-        <Route
-          path="/painel"
-          element={
-            <ProtectedRoute>
-              <DashboardPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/alunos"
-          element={
-            <ProtectedRoute>
-              <StudentsListPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/alunos/:id"
-          element={
-            <ProtectedRoute>
-              <StudentDetailPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/agenda"
-          element={
-            <ProtectedRoute>
-              <SchedulePage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/financeiro"
-          element={
-            <ProtectedRoute requireAdmin>
-              <BillingPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/equipe"
-          element={
-            <ProtectedRoute requireAdmin>
-              <TeamManagementPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/governanca"
-          element={
-            <ProtectedRoute requireAdmin>
-              <GovernancePage />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/cadastro" element={<RegistrationWizardPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/esqueci-senha" element={<ForgotPasswordPage />} />
+          <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
+          <Route
+            path="/painel"
+            element={
+              <ProtectedRoute>
+                <DashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/alunos"
+            element={
+              <ProtectedRoute>
+                <StudentsListPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/alunos/:id"
+            element={
+              <ProtectedRoute>
+                <StudentDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/agenda"
+            element={
+              <ProtectedRoute>
+                <SchedulePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/financeiro"
+            element={
+              <ProtectedRoute requireAdmin>
+                <BillingPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/equipe"
+            element={
+              <ProtectedRoute requireAdmin>
+                <TeamManagementPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/governanca"
+            element={
+              <ProtectedRoute requireAdmin>
+                <GovernancePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </>
   )
 }

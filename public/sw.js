@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mk-studio-shell-v1'
+const CACHE_NAME = 'mk-studio-shell-v2'
 const PRECACHE_URLS = [
   '/index.html',
   '/manifest.webmanifest',
