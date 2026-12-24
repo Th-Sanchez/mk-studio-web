@@ -30,6 +30,10 @@ export type AuditAction =
   | 'EVOLUTION_PHOTO_UPLOADED'
   | 'EVOLUTION_PHOTO_VIEWED'
   | 'EVOLUTION_PHOTO_DELETED'
+  | 'STUDENT_PORTAL_OTP_REQUESTED'
+  | 'STUDENT_PORTAL_LOGIN_SUCCEEDED'
+  | 'STUDENT_PORTAL_LOGIN_FAILED'
+  | 'STUDENT_PORTAL_LOGOUT'
 
 export const AUDIT_ACTIONS: AuditAction[] = [
   'STUDENT_VIEWED',
@@ -60,6 +64,10 @@ export const AUDIT_ACTIONS: AuditAction[] = [
   'EVOLUTION_PHOTO_UPLOADED',
   'EVOLUTION_PHOTO_VIEWED',
   'EVOLUTION_PHOTO_DELETED',
+  'STUDENT_PORTAL_OTP_REQUESTED',
+  'STUDENT_PORTAL_LOGIN_SUCCEEDED',
+  'STUDENT_PORTAL_LOGIN_FAILED',
+  'STUDENT_PORTAL_LOGOUT',
 ]
 
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
@@ -91,6 +99,10 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   EVOLUTION_PHOTO_UPLOADED: 'Foto de evolução enviada',
   EVOLUTION_PHOTO_VIEWED: 'Foto de evolução visualizada',
   EVOLUTION_PHOTO_DELETED: 'Foto de evolução excluída',
+  STUDENT_PORTAL_OTP_REQUESTED: 'Código OTP do portal solicitado',
+  STUDENT_PORTAL_LOGIN_SUCCEEDED: 'Login no Portal do Aluno',
+  STUDENT_PORTAL_LOGIN_FAILED: 'Falha de login no Portal do Aluno',
+  STUDENT_PORTAL_LOGOUT: 'Logout no Portal do Aluno',
 }
 
 export interface AuditLogItem {

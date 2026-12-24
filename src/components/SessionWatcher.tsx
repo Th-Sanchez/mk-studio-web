@@ -1,12 +1,13 @@
 import { useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { UNAUTHORIZED_EVENT } from '../services/api'
+import { STUDENT_UNAUTHORIZED_EVENT, UNAUTHORIZED_EVENT } from '../services/api'
 import { clearLocalSession } from '../services/authService'
+import { clearLocalStudentSession } from '../services/studentPortalAuthService'
 
 /**
  * Trata de forma centralizada a perda de sessão: qualquer chamada autenticada que
- * receba 401 (após eventual tentativa de refresh) dispara {@link UNAUTHORIZED_EVENT};
- * aqui a sessão local é limpa e o usuário volta ao login.
+ * receba 401 (após eventual tentativa de refresh) dispara o evento correspondente;
+ * cada escopo (equipe vs aluno) limpa apenas sua própria sessão local.
  */
 export function SessionWatcher() {
   const navigate = useNavigate()
@@ -22,8 +23,21 @@ export function SessionWatcher() {
       })
     }
 
+    function handleStudentUnauthorized() {
+      clearLocalStudentSession()
+      if (location.pathname === '/aluno/acesso') return
+      navigate('/aluno/acesso', {
+        replace: true,
+        state: { from: location.pathname, sessionExpired: true },
+      })
+    }
+
     window.addEventListener(UNAUTHORIZED_EVENT, handleUnauthorized)
-    return () => window.removeEventListener(UNAUTHORIZED_EVENT, handleUnauthorized)
+    window.addEventListener(STUDENT_UNAUTHORIZED_EVENT, handleStudentUnauthorized)
+    return () => {
+      window.removeEventListener(UNAUTHORIZED_EVENT, handleUnauthorized)
+      window.removeEventListener(STUDENT_UNAUTHORIZED_EVENT, handleStudentUnauthorized)
+    }
   }, [navigate, location.pathname])
 
   return null

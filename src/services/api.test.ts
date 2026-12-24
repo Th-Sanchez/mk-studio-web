@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ApiError,
+  STUDENT_UNAUTHORIZED_EVENT,
   UNAUTHORIZED_EVENT,
   apiRequest,
   apiRequestBlob,
@@ -211,6 +212,33 @@ describe('apiRequestBlob', () => {
     expect(listener).toHaveBeenCalledTimes(1)
 
     window.removeEventListener(UNAUTHORIZED_EVENT, listener)
+  })
+
+  it('usa /student/auth/refresh e dispara apenas STUDENT_UNAUTHORIZED_EVENT em falha de sessão do aluno', async () => {
+    const adminListener = vi.fn()
+    const studentListener = vi.fn()
+    window.addEventListener(UNAUTHORIZED_EVENT, adminListener)
+    window.addEventListener(STUDENT_UNAUTHORIZED_EVENT, studentListener)
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ status: 401, message: 'Sessão expirada' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    )
+
+    await expect(apiRequest('/student/me', {}, true)).rejects.toMatchObject({ status: 401 })
+
+    const calledUrls = fetchSpy.mock.calls.map(([input]) => String(input))
+    expect(calledUrls).toHaveLength(2)
+    expect(calledUrls[0]).toMatch(/\/api\/student\/me$/)
+    expect(calledUrls[1]).toMatch(/\/api\/student\/auth\/refresh$/)
+    expect(studentListener).toHaveBeenCalledTimes(1)
+    expect(adminListener).not.toHaveBeenCalled()
+
+    window.removeEventListener(UNAUTHORIZED_EVENT, adminListener)
+    window.removeEventListener(STUDENT_UNAUTHORIZED_EVENT, studentListener)
   })
 })
 

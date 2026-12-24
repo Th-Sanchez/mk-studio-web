@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Lock } from 'lucide-react'
+import { ArrowRight, KeyRound, Lock } from 'lucide-react'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { checkApiHealth } from '../services/api'
 
@@ -47,6 +47,14 @@ export function HomePage() {
           >
             <span>Preencher Anamnese (Sou Aluno)</span>
             <ArrowRight className="h-4 w-4 text-mk-gold" aria-hidden="true" />
+          </Link>
+
+          <Link
+            to="/aluno/acesso"
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-mk-input bg-white px-5 text-sm font-medium text-mk-ink transition hover:bg-mk-surface dark:border-mk-dark-rule dark:bg-transparent dark:text-mk-ivory dark:hover:bg-mk-dark-elevated"
+          >
+            <KeyRound className="h-3.5 w-3.5 text-mk-gold-text dark:text-mk-gold" aria-hidden="true" />
+            <span>Acessar Área do Aluno</span>
           </Link>
 
           <Link

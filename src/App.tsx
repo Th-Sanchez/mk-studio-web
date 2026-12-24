@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { RouteLoadingFallback } from './components/RouteLoadingFallback'
 import { SessionWatcher } from './components/SessionWatcher'
+import { StudentProtectedRoute } from './components/StudentProtectedRoute'
 
 const BillingPage = lazy(() =>
   import('./pages/BillingPage').then((m) => ({ default: m.BillingPage })),
@@ -34,6 +35,12 @@ const SchedulePage = lazy(() =>
 const StudentDetailPage = lazy(() =>
   import('./pages/StudentDetailPage').then((m) => ({ default: m.StudentDetailPage })),
 )
+const StudentPortalLoginPage = lazy(() =>
+  import('./pages/StudentPortalLoginPage').then((m) => ({ default: m.StudentPortalLoginPage })),
+)
+const StudentPortalPage = lazy(() =>
+  import('./pages/StudentPortalPage').then((m) => ({ default: m.StudentPortalPage })),
+)
 const StudentsListPage = lazy(() =>
   import('./pages/StudentsListPage').then((m) => ({ default: m.StudentsListPage })),
 )
@@ -49,6 +56,15 @@ export default function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/cadastro" element={<RegistrationWizardPage />} />
+          <Route path="/aluno/acesso" element={<StudentPortalLoginPage />} />
+          <Route
+            path="/aluno"
+            element={
+              <StudentProtectedRoute>
+                <StudentPortalPage />
+              </StudentProtectedRoute>
+            }
+          />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/esqueci-senha" element={<ForgotPasswordPage />} />
           <Route path="/redefinir-senha" element={<ResetPasswordPage />} />

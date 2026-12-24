@@ -36,4 +36,16 @@ describe('App lazy routing', () => {
       await screen.findByRole('link', { name: /preencher anamnese/i }),
     ).toBeInTheDocument()
   })
+
+  it('carrega /aluno/acesso sob demanda via React.lazy', async () => {
+    render(
+      <MemoryRouter initialEntries={['/aluno/acesso']}>
+        <App />
+      </MemoryRouter>,
+    )
+
+    expect(
+      await screen.findByRole('button', { name: /receber código de acesso/i }),
+    ).toBeInTheDocument()
+  })
 })

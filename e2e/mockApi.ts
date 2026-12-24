@@ -540,6 +540,9 @@ export async function installMockApi(
   const instructorPassword = 'instrutor123'
   let authenticatedSession = false
   let currentAuthUser: TeamUser = users[0]
+  let studentPortalAuthenticatedId: string | null = null
+  const validStudentOtp = '123456'
+  const validStudentMagicTokens = new Set<string>(['e2e-student-magic-token'])
   const csrfToken = 'e2e-csrf-token'
   const validResetTokens = new Set<string>(['e2e-reset-token'])
 
@@ -1935,6 +1938,135 @@ export async function installMockApi(
           return route.fulfill({ status: 204 })
         }
       }
+    }
+
+    if (method === 'POST' && path === '/student/auth/request-otp') {
+      return jsonResponse(route, 200, {
+        message:
+          'Se encontrarmos um cadastro ativo com esse contato, enviaremos um código e um link de acesso.',
+      })
+    }
+
+    if (method === 'POST' && path === '/student/auth/verify-otp') {
+      const { identifier, code } = request.postDataJSON() as {
+        identifier: string
+        code: string
+      }
+      const normalized = digitsOnly(identifier)
+      const matched = Array.from(students.values()).find(
+        (s) =>
+          s.status !== 'INACTIVE' &&
+          (s.phone === normalized ||
+            (s.email && s.email.toLowerCase() === identifier.trim().toLowerCase())),
+      )
+      if (!matched || code !== validStudentOtp) {
+        return jsonResponse(route, 401, {
+          status: 401,
+          message: 'Código inválido ou expirado. Solicite um novo código.',
+        })
+      }
+      studentPortalAuthenticatedId = matched.id
+      return jsonResponse(route, 200, {
+        accessToken: 'e2e-student-jwt',
+        tokenType: 'Bearer',
+        expiresIn: 900,
+        student: {
+          studentId: matched.id,
+          fullName: matched.fullName,
+          phone: matched.phone,
+          email: matched.email ?? null,
+          status: matched.status,
+          planName: matched.planName ?? null,
+          monthlyFeeCents: matched.monthlyFeeCents ?? null,
+          billingDueDay: matched.billingDueDay ?? null,
+          role: 'STUDENT',
+        },
+      })
+    }
+
+    if (method === 'POST' && path === '/student/auth/verify-magic-link') {
+      const { token } = request.postDataJSON() as { token: string }
+      const firstActive = Array.from(students.values()).find((s) => s.status !== 'INACTIVE')
+      if (!firstActive || !validStudentMagicTokens.has(token)) {
+        return jsonResponse(route, 401, {
+          status: 401,
+          message: 'Link de acesso inválido ou expirado. Solicite um novo link.',
+        })
+      }
+      validStudentMagicTokens.delete(token)
+      studentPortalAuthenticatedId = firstActive.id
+      return jsonResponse(route, 200, {
+        accessToken: 'e2e-student-jwt',
+        tokenType: 'Bearer',
+        expiresIn: 900,
+        student: {
+          studentId: firstActive.id,
+          fullName: firstActive.fullName,
+          phone: firstActive.phone,
+          email: firstActive.email ?? null,
+          status: firstActive.status,
+          planName: firstActive.planName ?? null,
+          monthlyFeeCents: firstActive.monthlyFeeCents ?? null,
+          billingDueDay: firstActive.billingDueDay ?? null,
+          role: 'STUDENT',
+        },
+      })
+    }
+
+    if (method === 'POST' && path === '/student/auth/refresh') {
+      if (!studentPortalAuthenticatedId) {
+        return jsonResponse(route, 401, {
+          status: 401,
+          message: 'Sessão expirada. Entre novamente.',
+        })
+      }
+      const matched = students.get(studentPortalAuthenticatedId)
+      if (!matched) {
+        studentPortalAuthenticatedId = null
+        return jsonResponse(route, 401, { status: 401, message: 'Sessão expirada.' })
+      }
+      return jsonResponse(route, 200, {
+        accessToken: 'e2e-student-jwt-refreshed',
+        tokenType: 'Bearer',
+        expiresIn: 900,
+        student: {
+          studentId: matched.id,
+          fullName: matched.fullName,
+          phone: matched.phone,
+          email: matched.email ?? null,
+          status: matched.status,
+          planName: matched.planName ?? null,
+          monthlyFeeCents: matched.monthlyFeeCents ?? null,
+          billingDueDay: matched.billingDueDay ?? null,
+          role: 'STUDENT',
+        },
+      })
+    }
+
+    if (method === 'POST' && path === '/student/auth/logout') {
+      studentPortalAuthenticatedId = null
+      return jsonResponse(route, 200, { message: 'Sessão encerrada com sucesso.' })
+    }
+
+    if (method === 'GET' && path === '/student/me') {
+      if (!studentPortalAuthenticatedId) {
+        return jsonResponse(route, 401, { status: 401, message: 'Não autenticado.' })
+      }
+      const matched = students.get(studentPortalAuthenticatedId)
+      if (!matched || matched.status === 'INACTIVE') {
+        return jsonResponse(route, 401, { status: 401, message: 'Cadastro inativo.' })
+      }
+      return jsonResponse(route, 200, {
+        studentId: matched.id,
+        fullName: matched.fullName,
+        phone: matched.phone,
+        email: matched.email ?? null,
+        status: matched.status,
+        planName: matched.planName ?? null,
+        monthlyFeeCents: matched.monthlyFeeCents ?? null,
+        billingDueDay: matched.billingDueDay ?? null,
+        role: 'STUDENT',
+      })
     }
 
     return jsonResponse(route, 404, { status: 404, message: `Mock route not found: ${path}` })
